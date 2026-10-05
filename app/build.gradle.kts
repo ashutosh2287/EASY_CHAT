@@ -34,18 +34,14 @@ android {
 }
 
 dependencies {
-    // Firebase BoM to automatically manage versions
-    implementation(platform(libs.firebase.bom.v3270))
+    implementation(platform(libs.firebase.bom))
 
-    // Firebase modules (these will now automatically use compatible versions from the BoM)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.ui.firestore)
     implementation(libs.firebase.auth)
-    implementation (libs.firebase.storage.v2000)
-    implementation (libs.firebase.auth.v2100)
+    implementation(libs.firebase.storage)
 
-    // Your existing libraries
     implementation(libs.appcompat)
     implementation(libs.material)
     implementation(libs.activity)
@@ -53,10 +49,12 @@ dependencies {
     implementation(libs.ccp)
 
     testImplementation(libs.junit)
+    testImplementation(libs.arch.core.testing)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
-    implementation (libs.integrity)
-    implementation (libs.glide.v4151)  // Make sure to use the latest version
-    annotationProcessor (libs.compiler)
+    implementation(libs.integrity)
+    implementation(libs.glide)
+    annotationProcessor(libs.compiler)
 
 }

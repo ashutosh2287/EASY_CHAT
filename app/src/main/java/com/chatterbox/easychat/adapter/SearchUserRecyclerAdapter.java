@@ -15,37 +15,42 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.ChatActivity;
+import com.chatterbox.easychat.ChatroomIdGenerator;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.UserModel;
+import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.ChatroomRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.chatterbox.easychat.utils.FirebaseUtil;
 import com.firebase.ui.firestore.FirestoreRecyclerAdapter;
 import com.firebase.ui.firestore.FirestoreRecyclerOptions;
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
+import com.google.firebase.firestore.DocumentSnapshot;
 
 import java.util.Objects;
 
 public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserModel, SearchUserRecyclerAdapter.UserModelViewHolder> {
 
     Context context;
+    AuthRepository authRepository;
 
-    public SearchUserRecyclerAdapter(@NonNull FirestoreRecyclerOptions<UserModel> options,Context context) {
+    public SearchUserRecyclerAdapter(@NonNull FirestoreRecyclerOptions<UserModel> options, Context context) {
         super(options);
         this.context = context;
+        this.authRepository = new AuthRepository();
     }
 
     @Override
     protected void onBindViewHolder(@NonNull UserModelViewHolder holder, int position, @NonNull UserModel model) {
         String username = model.getUsername();
 
-        if (FirebaseUtil.currentUserId() != null && Objects.equals(FirebaseUtil.currentUserId(), model.getUserId())) {
+        if (authRepository.currentUserId() != null && Objects.equals(authRepository.currentUserId(), model.getUserId())) {
             username += " (Me)";
         }
 
         holder.usernameText.setText(username);
-        holder.phoneText.setText(model.getPhone());
 
-        // ✅ Load profile picture
         Glide.with(context)
                 .load(model.getProfilePic())
                 .placeholder(R.drawable.default_profile_pic)
@@ -53,27 +58,35 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
                 .into(holder.profilePic);
 
         holder.itemView.setOnClickListener(v -> {
-            String currentUserId = FirebaseUtil.currentUserId();
+            String currentUserId = authRepository.currentUserId();
             if (currentUserId == null || model.getUserId() == null) {
                 Log.e("SearchAdapter", "User IDs are null, cannot create chat");
                 return;
             }
 
-            String chatroomId = FirebaseUtil.getChatroomId(currentUserId, model.getUserId());
+            String chatroomId = ChatroomIdGenerator.getChatroomId(currentUserId, model.getUserId());
 
-            ChatroomModel chatroomModel = new ChatroomModel(
-                    chatroomId,
-                    java.util.Arrays.asList(currentUserId, model.getUserId()),
-                    null,
-                    ""
-            );
-
+            ChatroomModel chatroomModel = new ChatroomModel();
+            chatroomModel.setChatroomId(chatroomId);
+            chatroomModel.setUserIds(java.util.Arrays.asList(currentUserId, model.getUserId()));
+            chatroomModel.setLastMessage("");
+            chatroomModel.setLastMessageSenderId("");
             chatroomModel.setOtherUserName(model.getUsername());
             chatroomModel.setOtherUserProfilePic(model.getProfilePic());
 
-            FirebaseUtil.getChatroomReference(chatroomId).set(chatroomModel)
-                    .addOnSuccessListener(unused -> Log.d("Chatroom", "Chatroom created/updated"))
-                    .addOnFailureListener(e -> Log.e("Chatroom", "Failed to create chatroom", e));
+            ChatroomRepository chatroomRepository = new ChatroomRepository();
+            chatroomRepository.createChatroomSafely(chatroomModel,
+                    new OnCompleteListener<DocumentSnapshot>() {
+                        @Override
+                        public void onComplete(@NonNull com.google.android.gms.tasks.Task<com.google.firebase.firestore.DocumentSnapshot> task) {
+                            if (task.isSuccessful()) {
+                                Log.d("Chatroom", "Chatroom created/updated");
+                            } else {
+                                Log.e("Chatroom", "Failed to create chatroom", task.getException());
+                                AndroidUtil.showToast(context, "Failed to start chat");
+                            }
+                        }
+                    });
 
             Intent intent = new Intent(context, ChatActivity.class);
             AndroidUtil.passUserModelAsIntent(intent, model);
@@ -85,7 +98,6 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
     }
 
 
-
     @NonNull
     @Override
     public  UserModelViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -95,13 +107,11 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
 
     static class UserModelViewHolder extends RecyclerView.ViewHolder{
         TextView usernameText;
-        TextView phoneText;
         ImageView profilePic;
 
         public UserModelViewHolder(@NonNull View itemView) {
             super(itemView);
             usernameText = itemView.findViewById(R.id.user_name_text);
-            phoneText = itemView.findViewById(R.id.phone_text);
             profilePic = itemView.findViewById(R.id.profile_pic_image_view);
         }
     }

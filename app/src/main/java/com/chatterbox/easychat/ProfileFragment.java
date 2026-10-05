@@ -19,8 +19,9 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.model.UserModel;
+import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.chatterbox.easychat.utils.FirebaseUtil;
 import com.google.firebase.storage.FirebaseStorage;
 import com.google.firebase.storage.StorageReference;
 import com.google.firebase.storage.UploadTask;
@@ -36,6 +37,8 @@ public class ProfileFragment extends Fragment {
     TextView logoutBtn;
 
     UserModel currentUserModel;
+    UserRepository userRepository;
+    AuthRepository authRepository;
 
     private ActivityResultLauncher<Intent> imagePickerLauncher;
 
@@ -52,6 +55,8 @@ public class ProfileFragment extends Fragment {
         updateProfileBtn = view.findViewById(R.id.profle_update_btn);
         progressBar = view.findViewById(R.id.profile_progress_bar);
         logoutBtn = view.findViewById(R.id.logout_btn);
+        userRepository = new UserRepository();
+        authRepository = new AuthRepository();
 
         getUserData();
 
@@ -60,7 +65,7 @@ public class ProfileFragment extends Fragment {
         }));
 
         logoutBtn.setOnClickListener((v) -> {
-            FirebaseUtil.logout();
+            authRepository.logout();
             Intent intent = new Intent(getContext(), SplashActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(intent);
@@ -119,15 +124,14 @@ public class ProfileFragment extends Fragment {
 
     private void updateProfilePictureInFirestore(String imageUrl) {
         currentUserModel.setProfilePic(imageUrl);
-        FirebaseUtil.currentUserDetails().set(currentUserModel)
-                .addOnCompleteListener(task -> {
-                    setInProgress(false);
-                    if (task.isSuccessful()) {
-                        AndroidUtil.showToast(getContext(), "Profile picture updated successfully");
-                    } else {
-                        AndroidUtil.showToast(getContext(), "Failed to update profile picture");
-                    }
-                });
+        currentUserModel.updateProfilePictureInFirestore(getContext(), imageUrl, userRepository, task -> {
+            setInProgress(false);
+            if (task.isSuccessful()) {
+                AndroidUtil.showToast(getContext(), "Profile picture updated successfully");
+            } else {
+                AndroidUtil.showToast(getContext(), "Failed to update profile picture");
+            }
+        });
     }
 
     void updateBtnClick() {
@@ -142,22 +146,25 @@ public class ProfileFragment extends Fragment {
     }
 
     void updateToFirestore() {
-        FirebaseUtil.currentUserDetails().set(currentUserModel)
-                .addOnCompleteListener(task -> {
-                    setInProgress(false);
-                    if (task.isSuccessful()) {
-                        AndroidUtil.showToast(getContext(), "Updated successfully");
-                    } else {
-                        AndroidUtil.showToast(getContext(), "Update failed");
-                    }
-                });
+        userRepository.updateUsername(currentUserModel.getUsername(), task -> {
+            setInProgress(false);
+            if (task.isSuccessful()) {
+                AndroidUtil.showToast(getContext(), "Updated successfully");
+            } else {
+                AndroidUtil.showToast(getContext(), "Update failed");
+            }
+        });
     }
 
     void getUserData() {
         setInProgress(true);
 
-        FirebaseUtil.currentUserDetails().get().addOnCompleteListener(task -> {
+        userRepository.getCurrentUserDetails().get().addOnCompleteListener(task -> {
             setInProgress(false);
+            if (!task.isSuccessful()) {
+                AndroidUtil.showToast(getContext(), "Failed to load user data");
+                return;
+            }
             currentUserModel = task.getResult().toObject(UserModel.class);
             if (currentUserModel != null) {
                 usernameInput.setText(currentUserModel.getUsername());
@@ -191,7 +198,7 @@ public class ProfileFragment extends Fragment {
 
     public void loadOtherUserProfile(String userId) {
         // Fetch user details from Firestore using the user's ID
-        FirebaseUtil.allUserCollectionReference().document(userId)
+        userRepository.getUserReference(userId)
                 .get()
                 .addOnCompleteListener(task -> {
                     if (task.isSuccessful() && task.getResult() != null) {

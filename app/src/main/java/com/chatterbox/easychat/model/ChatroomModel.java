@@ -1,7 +1,9 @@
 package com.chatterbox.easychat.model;
 
 import com.google.firebase.Timestamp;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ChatroomModel {
     String chatroomId;
@@ -11,6 +13,8 @@ public class ChatroomModel {
     String lastMessage;
     private String otherUserProfilePic;
     private String otherUserName;
+    private Map<String, String> otherUserNames;
+    private Map<String, String> otherUserProfilePics;
 
 
     public ChatroomModel() {
@@ -85,6 +89,41 @@ public class ChatroomModel {
 
     public void setOtherUserName(String otherUserName) {
         this.otherUserName = otherUserName;
+    }
+
+    public Map<String, String> getOtherUserNames() {
+        return otherUserNames;
+    }
+
+    public void setOtherUserNames(Map<String, String> otherUserNames) {
+        this.otherUserNames = otherUserNames;
+    }
+
+    public String getOtherUserName(String userId) {
+        return getStringForUser(otherUserNames, userId);
+    }
+
+    public Map<String, String> getOtherUserProfilePics() {
+        return otherUserProfilePics;
+    }
+
+    public void setOtherUserProfilePics(Map<String, String> otherUserProfilePics) {
+        this.otherUserProfilePics = otherUserProfilePics;
+    }
+
+    public String getOtherUserProfilePic(String userId) {
+        return getStringForUser(otherUserProfilePics, userId);
+    }
+
+    public boolean hasOtherUserMetadata(String userId) {
+        return userId != null && otherUserNames != null
+                && otherUserNames.containsKey(userId)
+                && otherUserProfilePics != null
+                && otherUserProfilePics.containsKey(userId);
+    }
+
+    private String getStringForUser(Map<String, String> values, String userId) {
+        return values == null || userId == null ? null : values.get(userId);
     }
 
 }

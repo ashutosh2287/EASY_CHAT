@@ -1,7 +1,6 @@
 package com.chatterbox.easychat.model;
 
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.chatterbox.easychat.utils.FirebaseUtil;
 import com.google.firebase.Timestamp;
 import android.content.Context;
 
@@ -78,17 +77,8 @@ public class UserModel {
     }
 
     // Method to update profile picture in Firestore
-    public void updateProfilePictureInFirestore(Context context, String imageUrl) {
+    public void updateProfilePictureInFirestore(Context context, String imageUrl, com.chatterbox.easychat.repository.UserRepository userRepository, com.google.android.gms.tasks.OnCompleteListener<Void> callback) {
         this.profilePic = imageUrl; // Update profile picture URL
-
-        // Update Firestore with the new profile picture URL
-        Objects.requireNonNull(FirebaseUtil.currentUserDetails()).set(this)
-                .addOnCompleteListener(task -> {
-                    if (task.isSuccessful()) {
-                        AndroidUtil.showToast(context, "Profile picture updated successfully");
-                    } else {
-                        AndroidUtil.showToast(context, "Failed to update profile picture");
-                    }
-                });
+        userRepository.updateProfilePic(imageUrl, callback);
     }
 }

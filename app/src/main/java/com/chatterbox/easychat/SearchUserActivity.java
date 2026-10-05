@@ -14,7 +14,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.adapter.SearchUserRecyclerAdapter;
 import com.chatterbox.easychat.model.UserModel;
-import com.chatterbox.easychat.utils.FirebaseUtil;
+import com.chatterbox.easychat.repository.UserRepository;
 import com.firebase.ui.firestore.FirestoreRecyclerOptions;
 import com.google.firebase.firestore.Query;
 
@@ -26,6 +26,7 @@ public class SearchUserActivity extends AppCompatActivity {
     RecyclerView recyclerView;
 
     SearchUserRecyclerAdapter adapter;
+    UserRepository userRepository;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,6 +37,7 @@ public class SearchUserActivity extends AppCompatActivity {
         searchButton = findViewById(R.id.search_user_btn);
         backButton = findViewById(R.id.back_btn);
         recyclerView = findViewById(R.id.search_user_recycler_view);
+        userRepository = new UserRepository();
 
         searchInput.requestFocus();
 
@@ -56,9 +58,7 @@ public class SearchUserActivity extends AppCompatActivity {
 
     void setupSearchRecyclerView(String searchTerm){
 
-        Query query = FirebaseUtil.allUserCollectionReference()
-                .whereGreaterThanOrEqualTo("username",searchTerm)
-                .whereLessThanOrEqualTo("username",searchTerm+'\uf8ff');
+        Query query = userRepository.searchUsers(searchTerm);
 
         FirestoreRecyclerOptions<UserModel> options = new FirestoreRecyclerOptions.Builder<UserModel>()
                 .setQuery(query,UserModel.class).build();
