@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+/node_modules
+*-debug.log
+
+/.idea/markdown.xml
+/.kilo/worktrees/
