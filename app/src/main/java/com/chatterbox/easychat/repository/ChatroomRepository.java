@@ -3,21 +3,27 @@ package com.chatterbox.easychat.repository;
 import android.util.Log;
 
 import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.EventListener;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.Transaction;
+import com.google.firebase.firestore.WriteBatch;
 import com.chatterbox.easychat.ChatroomIdGenerator;
 import com.chatterbox.easychat.model.ChatMessageModel;
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.UserModel;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +54,11 @@ public class ChatroomRepository {
         DocumentReference ref = getChatroomReference(model.getChatroomId());
         List<String> userIds = validatedUserIds(model.getUserIds());
 
+        boolean hasFullMetadata = model.hasOtherUserMetadata(userIds.get(0))
+                && model.hasOtherUserMetadata(userIds.get(1));
+        final Map<String, String> otherUserNames = hasFullMetadata ? model.getOtherUserNames() : null;
+        final Map<String, String> otherUserProfilePics = hasFullMetadata ? model.getOtherUserProfilePics() : null;
+
         db.runTransaction((Transaction.Function<DocumentSnapshot>) transaction -> {
             try {
                 DocumentSnapshot snapshot = transaction.get(ref);
@@ -57,7 +68,13 @@ public class ChatroomRepository {
                     initialized.setUserIds(userIds);
                     initialized.setLastMessage("");
                     initialized.setLastMessageSenderId("");
-                    populateDisplayMetadata(transaction, initialized, userIds);
+
+                    if (hasFullMetadata) {
+                        initialized.setOtherUserNames(otherUserNames);
+                        initialized.setOtherUserProfilePics(otherUserProfilePics);
+                    } else {
+                        populateDisplayMetadata(transaction, initialized, userIds);
+                    }
 
                     Map<String, Object> data = new HashMap<>();
                     data.put("chatroomId", initialized.getChatroomId());
@@ -71,7 +88,15 @@ public class ChatroomRepository {
                     return null;
                 }
 
-                populateMissingDisplayMetadata(transaction, snapshot, ref, userIds);
+                if (hasFullMetadata) {
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("otherUserNames", otherUserNames);
+                    updates.put("otherUserProfilePics", otherUserProfilePics);
+                    transaction.update(ref, updates);
+                } else {
+                    // Skip metadata population for existing chatrooms to avoid reading other users' documents
+                    // which is blocked by security rules. UI will fetch on demand via bindWithFetch.
+                }
                 return snapshot;
             } catch (FirebaseFirestoreException e) {
                 throw new IllegalStateException(e);
@@ -89,6 +114,12 @@ public class ChatroomRepository {
 
         DocumentReference ref = getChatroomReference(model.getChatroomId());
         List<String> userIds = validatedUserIds(model.getUserIds());
+        final String otherUserId = userIds.get(0).equals(senderId) ? userIds.get(1) : userIds.get(0);
+
+        boolean hasFullMetadata = model.hasOtherUserMetadata(userIds.get(0))
+                && model.hasOtherUserMetadata(userIds.get(1));
+        final Map<String, String> otherUserNames = hasFullMetadata ? model.getOtherUserNames() : null;
+        final Map<String, String> otherUserProfilePics = hasFullMetadata ? model.getOtherUserProfilePics() : null;
 
         db.runTransaction(new Transaction.Function<Void>() {
             @Override
@@ -101,7 +132,13 @@ public class ChatroomRepository {
                         initialized.setUserIds(userIds);
                         initialized.setLastMessage(message);
                         initialized.setLastMessageSenderId(senderId);
-                        populateDisplayMetadata(transaction, initialized, userIds);
+
+                        if (hasFullMetadata) {
+                            initialized.setOtherUserNames(otherUserNames);
+                            initialized.setOtherUserProfilePics(otherUserProfilePics);
+                        } else {
+                            populateDisplayMetadata(transaction, initialized, userIds);
+                        }
 
                         Map<String, Object> data = new HashMap<>();
                         data.put("chatroomId", initialized.getChatroomId());
@@ -111,6 +148,9 @@ public class ChatroomRepository {
                         data.put("lastMessageTimestamp", FieldValue.serverTimestamp());
                         data.put("otherUserNames", initialized.getOtherUserNames());
                         data.put("otherUserProfilePics", initialized.getOtherUserProfilePics());
+                        Map<String, Long> unreadCounts = new HashMap<>();
+                        unreadCounts.put(otherUserId, 1L);
+                        data.put("unreadCounts", unreadCounts);
                         transaction.set(ref, data);
                         return null;
                     }
@@ -119,6 +159,7 @@ public class ChatroomRepository {
                     updates.put("lastMessage", message);
                     updates.put("lastMessageSenderId", senderId);
                     updates.put("lastMessageTimestamp", FieldValue.serverTimestamp());
+                    updates.put("unreadCounts", incrementedUnreadCounts(snapshot, otherUserId));
                     transaction.update(ref, updates);
                     return null;
                 } catch (FirebaseFirestoreException e) {
@@ -129,6 +170,92 @@ public class ChatroomRepository {
                 .addOnFailureListener(e -> Log.e(TAG, "Chatroom metadata update failed", e));
     }
 
+    /** Returns a copy of the chatroom's unreadCounts with {@code userId} incremented by one. */
+    private Map<String, Object> incrementedUnreadCounts(DocumentSnapshot snapshot, String userId) {
+        Map<String, Object> counts = new HashMap<>();
+        Object existing = snapshot.get("unreadCounts");
+        if (existing instanceof Map) {
+            counts.putAll((Map<String, Object>) existing);
+        }
+        Object current = counts.get(userId);
+        long count = current instanceof Number ? ((Number) current).longValue() : 0L;
+        counts.put(userId, count + 1);
+        return counts;
+    }
+
+    /** Resets the user's unread counter and records a read receipt timestamp. */
+    public void markChatroomRead(String chatroomId, String userId, OnCompleteListener<Void> callback) {
+        if (chatroomId == null || userId == null) {
+            return;
+        }
+        Task<Void> task = getChatroomReference(chatroomId).update(
+                "unreadCounts." + userId, 0,
+                "lastRead." + userId, FieldValue.serverTimestamp());
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Updates only the preview text shown in the recent-chats list. */
+    public void updateLastMessageText(String chatroomId, String text, OnCompleteListener<Void> callback) {
+        if (chatroomId == null) {
+            return;
+        }
+        Task<Void> task = getChatroomReference(chatroomId).update("lastMessage", text);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /**
+     * Deletes a chatroom and its messages. Message deletions are chunked to stay
+     * under Firestore's 500-writes-per-batch limit.
+     */
+    public void deleteChatroom(String chatroomId, OnCompleteListener<Void> callback) {
+        if (chatroomId == null) {
+            return;
+        }
+        getChatroomMessageReference(chatroomId).get()
+                .addOnSuccessListener(snapshot -> {
+                    List<DocumentReference> messageRefs = new ArrayList<>();
+                    for (DocumentSnapshot document : snapshot.getDocuments()) {
+                        messageRefs.add(document.getReference());
+                    }
+                    deleteMessageBatch(messageRefs, 0, chatroomId, callback);
+                })
+                .addOnFailureListener(e -> {
+                    Log.e(TAG, "Failed to load messages for deletion", e);
+                    if (callback != null) {
+                        callback.onComplete(Tasks.forException(e));
+                    }
+                });
+    }
+
+    private void deleteMessageBatch(List<DocumentReference> messageRefs, int start,
+                                    String chatroomId, OnCompleteListener<Void> callback) {
+        if (start >= messageRefs.size()) {
+            Task<Void> deleteTask = getChatroomReference(chatroomId).delete();
+            if (callback != null) {
+                deleteTask.addOnCompleteListener(callback);
+            }
+            return;
+        }
+        int end = Math.min(start + 450, messageRefs.size());
+        WriteBatch batch = db.batch();
+        for (int i = start; i < end; i++) {
+            batch.delete(messageRefs.get(i));
+        }
+        batch.commit().addOnCompleteListener(task -> {
+            if (task.isSuccessful()) {
+                deleteMessageBatch(messageRefs, end, chatroomId, callback);
+            } else if (callback != null) {
+                callback.onComplete(Tasks.forException(
+                        task.getException() != null ? task.getException()
+                                : new IllegalStateException("Failed to delete messages")));
+            }
+        });
+    }
+
     public Query getChatroomsByUser(String userId) {
         return getAllChatrooms().whereArrayContains("userIds", userId)
                 .orderBy("lastMessageTimestamp", Query.Direction.DESCENDING);
@@ -136,6 +263,36 @@ public class ChatroomRepository {
 
     public void getChatroom(String chatroomId, OnCompleteListener<DocumentSnapshot> callback) {
         getChatroomReference(chatroomId).get().addOnCompleteListener(callback);
+    }
+
+    /**
+     * Observes the chatroom document (used by ChatActivity to show the other
+     * user's typing indicator and last-message updates).
+     */
+    public ListenerRegistration observeChatroom(String chatroomId,
+                                                 EventListener<DocumentSnapshot> listener) {
+        return getChatroomReference(chatroomId).addSnapshotListener(listener);
+    }
+
+    /**
+     * Updates the {@code typing} map on the chatroom document. Each user's entry
+     * is written with a dotted field path so concurrent typers do not clobber
+     * each other. The chatroom is created on first message, so updates before
+     * that simply fail and are ignored.
+     */
+    public void setTyping(String chatroomId, String userId, boolean isTyping,
+                          OnCompleteListener<Void> callback) {
+        if (chatroomId == null || userId == null) {
+            return;
+        }
+        Task<Void> task = getChatroomReference(chatroomId).update(
+                "typing." + userId,
+                isTyping ? FieldValue.serverTimestamp() : FieldValue.delete());
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        } else {
+            task.addOnFailureListener(e -> Log.d(TAG, "Typing update skipped: " + e.getMessage()));
+        }
     }
 
     public void sendMessage(String chatroomId, ChatMessageModel message, OnCompleteListener<DocumentReference> callback) {
@@ -217,8 +374,8 @@ public class ChatroomRepository {
             throw new IllegalArgumentException("Chatroom ID is required");
         }
         List<String> userIds = validatedUserIds(model.getUserIds());
-        String expectedChatroomId = ChatroomIdGenerator.getChatroomId(userIds.get(0), userIds.get(1));
-        if (!model.getChatroomId().equals(expectedChatroomId)) {
+        if (!ChatroomIdGenerator.isValidIdForParticipants(
+                model.getChatroomId(), userIds.get(0), userIds.get(1))) {
             throw new IllegalArgumentException("Chatroom ID does not match its participants");
         }
     }
@@ -233,6 +390,7 @@ public class ChatroomRepository {
                 || result.get(0).equals(result.get(1))) {
             throw new IllegalArgumentException("Chatroom participants must be two distinct user IDs");
         }
+        Collections.sort(result);
         return result;
     }
 }

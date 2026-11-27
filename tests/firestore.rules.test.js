@@ -1,6 +1,6 @@
 const { test, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
-const { serverTimestamp } = require("firebase/firestore");
+const { deleteField, serverTimestamp } = require("firebase/firestore");
 const {
   initializeTestEnvironment,
   assertSucceeds,
@@ -17,11 +17,13 @@ const BOB = "bob";
 const MALLORY = "mallory";
 const CHATROOM = "chatrooms/alice_bob";
 const MESSAGE = `${CHATROOM}/chats/m1`;
+const LEGACY_CHATROOM = "chatrooms/bob_alice"; // reversed legacy ID
+const LEGACY_MESSAGE = `${LEGACY_CHATROOM}/chats/m1`;
 
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
-    firestore: { rules: RULES },
+    firestore: { rules: RULES, host: "127.0.0.1", port: 8080 },
   });
 });
 
@@ -45,6 +47,17 @@ beforeEach(async () => {
     await db.doc(MESSAGE).set({
       message: "hello",
       senderId: ALICE,
+      timestamp: new Date(),
+    });
+    await db.doc(LEGACY_CHATROOM).set({
+      chatroomId: "bob_alice",
+      userIds: [ALICE, BOB],
+      lastMessage: "legacy hello",
+      lastMessageSenderId: BOB,
+    });
+    await db.doc(LEGACY_MESSAGE).set({
+      message: "legacy hello",
+      senderId: BOB,
       timestamp: new Date(),
     });
   });
@@ -141,14 +154,48 @@ test("messages: non-participant create fails", async () => {
   await assertFails(mallory.doc(`${CHATROOM}/chats/m4`).set(message(MALLORY)));
 });
 
-test("messages: update fails", async () => {
+test("messages: sender can edit their own message", async () => {
   const alice = testEnv.authenticatedContext(ALICE).firestore();
-  await assertFails(alice.doc(MESSAGE).set({ message: "edited" }, { merge: true }));
+  await assertSucceeds(
+    alice.doc(MESSAGE).set({ message: "edited", editedAt: new Date() }, { merge: true })
+  );
 });
 
-test("messages: delete fails", async () => {
+test("messages: sender cannot change senderId while editing", async () => {
   const alice = testEnv.authenticatedContext(ALICE).firestore();
-  await assertFails(alice.doc(MESSAGE).delete());
+  await assertFails(
+    alice.doc(MESSAGE).set({ message: "edited", senderId: BOB }, { merge: true })
+  );
+});
+
+test("messages: other participant cannot edit someone else's message", async () => {
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertFails(bob.doc(MESSAGE).set({ message: "hijacked" }, { merge: true }));
+});
+
+test("messages: sender can delete their own message", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(alice.doc(MESSAGE).delete());
+});
+
+test("messages: participant can delete a message in their chatroom", async () => {
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertSucceeds(bob.doc(MESSAGE).delete());
+});
+
+test("messages: non-participant cannot delete a message", async () => {
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc(MESSAGE).delete());
+});
+
+test("chatrooms: participant can delete the chatroom", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(alice.doc(CHATROOM).delete());
+});
+
+test("chatrooms: non-participant cannot delete the chatroom", async () => {
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc(CHATROOM).delete());
 });
 
 test("invalid data: invalid participant count fails", async () => {
@@ -176,4 +223,236 @@ test("invalid data: unauthenticated requests fail", async () => {
   await assertFails(anon.doc(`${CHATROOM}/chats/m6`).set(message(ALICE)));
   await assertFails(anon.doc(CHATROOM).set({ userIds: [ALICE, BOB] }, { merge: true }));
   await assertFails(anon.doc("chatrooms/new").set({ userIds: [ALICE, BOB] }));
+});
+
+test("messages: 5000 characters is allowed, 5001 is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const atLimit = { message: "x".repeat(5000), senderId: ALICE, timestamp: new Date() };
+  const overLimit = { message: "x".repeat(5001), senderId: ALICE, timestamp: new Date() };
+  await assertSucceeds(alice.doc(`${CHATROOM}/chats/limit_ok`).set(atLimit));
+  await assertFails(alice.doc(`${CHATROOM}/chats/limit_over`).set(overLimit));
+});
+
+test("users: owner cannot add a phone field to the public document", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(`users/${ALICE}`).set({ phone: "+911234567890" }, { merge: true })
+  );
+});
+
+test("legacy user: username update fails while public phone remains", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`users/${ALICE}`).set({
+      userId: ALICE,
+      username: "legacy alice",
+      phone: "+911234567890",
+    });
+  });
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(`users/${ALICE}`).set({ username: "new alice" }, { merge: true })
+  );
+});
+
+test("legacy user: batch moves phone private and updates username", async () => {
+  const legacyPhone = "+911234567890";
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`users/${ALICE}`).set({
+      userId: ALICE,
+      username: "legacy alice",
+      phone: legacyPhone,
+    });
+  });
+
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const batch = alice.batch();
+  batch.set(alice.doc(`users/${ALICE}/private_data/phone`), { phone: legacyPhone });
+  batch.set(alice.doc(`users/${ALICE}`), {
+    username: "new alice",
+    usernameLower: "new alice",
+    phone: deleteField(),
+  }, { merge: true });
+  await assertSucceeds(batch.commit());
+
+  await assertSucceeds(alice.doc(`users/${ALICE}/private_data/phone`).get());
+  const updated = await alice.doc(`users/${ALICE}`).get();
+  if (updated.data().phone !== undefined) {
+    throw new Error("public phone field was not removed");
+  }
+});
+
+test("chatrooms: id must be the canonical sorted form", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(
+    alice.doc("chatrooms/alice_mallory").set({ userIds: [MALLORY, ALICE] })
+  );
+  await assertFails(
+    alice.doc("chatrooms/mallory_alice").set({ userIds: [ALICE, MALLORY] })
+  );
+});
+
+test("legacy chatroom: participant can read it and its messages", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(alice.doc(LEGACY_CHATROOM).get());
+  await assertSucceeds(alice.doc(LEGACY_MESSAGE).get());
+});
+
+test("legacy chatroom: participant can update metadata", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(
+    alice.doc(LEGACY_CHATROOM).set({ lastMessage: "updated" }, { merge: true })
+  );
+  await assertSucceeds(
+    alice.doc(LEGACY_CHATROOM).set({ "typing.alice": new Date() }, { merge: true })
+  );
+});
+
+test("legacy chatroom: non-participant cannot update metadata", async () => {
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(
+    mallory.doc(LEGACY_CHATROOM).set({ lastMessage: "intruder" }, { merge: true })
+  );
+});
+
+test("chatrooms: authenticated transaction can get a non-existent document", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(alice.doc("chatrooms/alice_carol").get());
+});
+
+test("chatrooms: unauthenticated get of a non-existent document fails", async () => {
+  const anon = testEnv.unauthenticatedContext().firestore();
+  await assertFails(anon.doc("chatrooms/alice_carol").get());
+});
+
+// ============================================================
+// Statuses: text-only, 24 hours, chat-contacts-only
+// ============================================================
+const STATUS_ALICE = `statuses/${ALICE}/items/s1`;
+const STATUS_BOB = `statuses/${BOB}/items/s1`;
+
+const statusData = (ownerId, overrides = {}) => ({
+  ownerId,
+  kind: "text",
+  text: "hello status",
+  backgroundToken: "primaryContainer",
+  createdAt: new Date(),
+  expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  ...overrides,
+});
+
+const seedStatus = async (path, data) => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(path).set(data);
+  });
+};
+
+test("statuses: owner can post a valid text status", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(alice.doc(STATUS_ALICE).set(statusData(ALICE)));
+});
+
+test("statuses: non-owner cannot post", async () => {
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc(STATUS_ALICE).set(statusData(ALICE)));
+});
+
+test("statuses: ownerId must match the path", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(alice.doc(STATUS_ALICE).set(statusData(BOB)));
+});
+
+test("statuses: blank and overlong text are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(alice.doc("statuses/alice/items/empty").set(statusData(ALICE, { text: "" })));
+  await assertFails(alice.doc("statuses/alice/items/blank").set(statusData(ALICE, { text: "   " })));
+  await assertFails(alice.doc("statuses/alice/items/long").set(statusData(ALICE, { text: "x".repeat(501) })));
+});
+
+test("statuses: unknown background token and extra keys are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(alice.doc("statuses/alice/items/badtoken").set(statusData(ALICE, { backgroundToken: "#FFFFFF" })));
+  await assertFails(alice.doc("statuses/alice/items/extra").set(statusData(ALICE, { secret: "nope" })));
+});
+
+test("statuses: expiry beyond 24 hours or in the past is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(alice.doc("statuses/alice/items/toofar").set(statusData(ALICE, {
+    expiresAt: new Date(Date.now() + 25 * 60 * 60 * 1000),
+  })));
+  await assertFails(alice.doc("statuses/alice/items/expired").set(statusData(ALICE, {
+    expiresAt: new Date(Date.now() - 60 * 1000),
+  })));
+});
+
+test("statuses: owner and chat contact can read, non-contact cannot", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertSucceeds(alice.doc(STATUS_ALICE).get());
+  await assertSucceeds(bob.doc(STATUS_ALICE).get());
+  await assertFails(mallory.doc(STATUS_ALICE).get());
+});
+
+test("statuses: a legacy reversed chatroom still grants read access", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(CHATROOM).delete();
+  });
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertSucceeds(bob.doc(STATUS_ALICE).get());
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc(STATUS_ALICE).get());
+});
+
+test("statuses: posted text is immutable and only the owner can delete", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertFails(alice.doc(STATUS_ALICE).set({ text: "edited" }, { merge: true }));
+  await assertFails(bob.doc(STATUS_ALICE).delete());
+  await assertSucceeds(alice.doc(STATUS_ALICE).delete());
+});
+
+test("statuses: a viewer can mark a readable status as seen", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  const view = `${STATUS_ALICE}/views/${BOB}`;
+  await assertSucceeds(bob.doc(view).set({ viewerId: BOB, seenAt: new Date() }));
+  await assertSucceeds(bob.doc(view).get());
+});
+
+test("statuses: a viewer cannot write someone else's view", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertFails(
+    bob.doc(`${STATUS_ALICE}/views/${MALLORY}`).set({ viewerId: MALLORY, seenAt: new Date() })
+  );
+});
+
+test("statuses: non-contact cannot write a view", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(
+    mallory.doc(`${STATUS_ALICE}/views/${MALLORY}`).set({ viewerId: MALLORY, seenAt: new Date() })
+  );
+});
+
+test("statuses: owner can read all views, viewer only their own", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  await seedStatus(`${STATUS_ALICE}/views/${BOB}`, { viewerId: BOB, seenAt: new Date() });
+
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertSucceeds(alice.doc(`${STATUS_ALICE}/views/${BOB}`).get());
+  await assertSucceeds(bob.doc(`${STATUS_ALICE}/views/${BOB}`).get());
+  await assertFails(mallory.doc(`${STATUS_ALICE}/views/${BOB}`).get());
+});
+
+test("statuses: unauthenticated reads and writes fail", async () => {
+  await seedStatus(STATUS_ALICE, statusData(ALICE));
+  const anon = testEnv.unauthenticatedContext().firestore();
+  await assertFails(anon.doc(STATUS_ALICE).get());
+  await assertFails(anon.doc(STATUS_ALICE).set(statusData(ALICE)));
 });

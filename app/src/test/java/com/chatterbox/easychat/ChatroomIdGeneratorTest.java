@@ -3,8 +3,10 @@ package com.chatterbox.easychat;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class ChatroomIdGeneratorTest {
 
@@ -51,5 +53,20 @@ public class ChatroomIdGeneratorTest {
     public void getChatroomId_noHashCollisionRisk() {
         String normalCase = ChatroomIdGenerator.getChatroomId("ab", "ba");
         assertEquals("ab_ba", normalCase);
+    }
+
+    @Test
+    public void isValidIdForParticipants_acceptsCanonicalAndLegacyReversed() {
+        assertTrue(ChatroomIdGenerator.isValidIdForParticipants("alice_bob", "alice", "bob"));
+        assertTrue(ChatroomIdGenerator.isValidIdForParticipants("bob_alice", "alice", "bob"));
+        assertTrue(ChatroomIdGenerator.isCanonicalIdForParticipants("alice_bob", "alice", "bob"));
+        assertTrue(ChatroomIdGenerator.isLegacyReversedIdForParticipants("bob_alice", "alice", "bob"));
+    }
+
+    @Test
+    public void isValidIdForParticipants_rejectsUnrelatedIds() {
+        assertFalse(ChatroomIdGenerator.isValidIdForParticipants("alice_carol", "alice", "bob"));
+        assertFalse(ChatroomIdGenerator.isValidIdForParticipants(null, "alice", "bob"));
+        assertFalse(ChatroomIdGenerator.isValidIdForParticipants("alice_bob", null, "bob"));
     }
 }

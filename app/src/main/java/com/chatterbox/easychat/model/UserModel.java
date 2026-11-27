@@ -9,7 +9,9 @@ import java.util.Objects;
 public class UserModel {
     private String phone;
     private String username;
+    private String usernameLower;  // lowercase(username), for case-insensitive search
     private Timestamp createdTimestamp;
+    private Timestamp lastSeenTimestamp;  // last activity timestamp (for "online" status)
     private String userId;
     private String fcmToken;
     private String profilePic;  // Profile picture URL
@@ -44,12 +46,28 @@ public class UserModel {
         this.username = username;
     }
 
+    public String getUsernameLower() {
+        return usernameLower;
+    }
+
+    public void setUsernameLower(String usernameLower) {
+        this.usernameLower = usernameLower;
+    }
+
     public Timestamp getCreatedTimestamp() {
         return createdTimestamp;
     }
 
     public void setCreatedTimestamp(Timestamp createdTimestamp) {
         this.createdTimestamp = createdTimestamp;
+    }
+
+    public Timestamp getLastSeenTimestamp() {
+        return lastSeenTimestamp;
+    }
+
+    public void setLastSeenTimestamp(Timestamp lastSeenTimestamp) {
+        this.lastSeenTimestamp = lastSeenTimestamp;
     }
 
     public String getUserId() {

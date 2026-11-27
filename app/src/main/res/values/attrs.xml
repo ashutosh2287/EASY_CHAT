@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chat bubble roles. They map to Material 3 tokens in themes.xml so every
+         accent swatch and both light/dark modes recolor the bubbles correctly. -->
+    <attr name="chatBubbleSentBackground" format="color|reference" />
+    <attr name="chatBubbleSentText" format="color|reference" />
+    <attr name="chatBubbleReceivedBackground" format="color|reference" />
+    <attr name="chatBubbleReceivedText" format="color|reference" />
+    <attr name="chatBubbleReceivedStroke" format="color|reference" />
+    <attr name="textAppearanceEasyChatChatMessage" format="reference" />
+    <attr name="textAppearanceEasyChatChatMeta" format="reference" />
+</resources>

@@ -21,6 +21,7 @@ import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.ChatroomRepository;
+import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.firebase.ui.firestore.FirestoreRecyclerAdapter;
 import com.firebase.ui.firestore.FirestoreRecyclerOptions;
@@ -28,17 +29,37 @@ import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
 import com.google.firebase.firestore.DocumentSnapshot;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserModel, SearchUserRecyclerAdapter.UserModelViewHolder> {
 
     Context context;
     AuthRepository authRepository;
+    UserRepository userRepository;
+    UserModel currentUserModel;
 
     public SearchUserRecyclerAdapter(@NonNull FirestoreRecyclerOptions<UserModel> options, Context context) {
         super(options);
         this.context = context;
         this.authRepository = new AuthRepository();
+        this.userRepository = new UserRepository();
+        fetchCurrentUser();
+    }
+
+    private void fetchCurrentUser() {
+        String currentUserId = authRepository.currentUserId();
+        if (currentUserId != null) {
+            userRepository.getUser(currentUserId, new OnCompleteListener<DocumentSnapshot>() {
+                @Override
+                public void onComplete(@NonNull Task<DocumentSnapshot> task) {
+                    if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
+                        currentUserModel = task.getResult().toObject(UserModel.class);
+                    }
+                }
+            });
+        }
     }
 
     @Override
@@ -63,6 +84,12 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
                 Log.e("SearchAdapter", "User IDs are null, cannot create chat");
                 return;
             }
+            if (currentUserModel == null) {
+                Log.e("SearchAdapter", "Current user model not loaded yet");
+                AndroidUtil.showToast(context, R.string.loading_profile);
+                fetchCurrentUser();
+                return;
+            }
 
             String chatroomId = ChatroomIdGenerator.getChatroomId(currentUserId, model.getUserId());
 
@@ -71,8 +98,15 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
             chatroomModel.setUserIds(java.util.Arrays.asList(currentUserId, model.getUserId()));
             chatroomModel.setLastMessage("");
             chatroomModel.setLastMessageSenderId("");
-            chatroomModel.setOtherUserName(model.getUsername());
-            chatroomModel.setOtherUserProfilePic(model.getProfilePic());
+
+            Map<String, String> names = new HashMap<>();
+            Map<String, String> pics = new HashMap<>();
+            names.put(currentUserId, model.getUsername());
+            names.put(model.getUserId(), currentUserModel.getUsername());
+            pics.put(currentUserId, model.getProfilePic());
+            pics.put(model.getUserId(), currentUserModel.getProfilePic());
+            chatroomModel.setOtherUserNames(names);
+            chatroomModel.setOtherUserProfilePics(pics);
 
             ChatroomRepository chatroomRepository = new ChatroomRepository();
             chatroomRepository.createChatroomSafely(chatroomModel,
@@ -83,7 +117,7 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
                                 Log.d("Chatroom", "Chatroom created/updated");
                             } else {
                                 Log.e("Chatroom", "Failed to create chatroom", task.getException());
-                                AndroidUtil.showToast(context, "Failed to start chat");
+                                AndroidUtil.showToast(context, R.string.failed_start_chat);
                             }
                         }
                     });

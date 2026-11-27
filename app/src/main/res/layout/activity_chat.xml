@@ -7,49 +7,103 @@
     android:layout_height="match_parent"
     tools:context=".ChatActivity">
 
+    <!-- Neutral, flat top bar: surface colour with a hairline divider. -->
     <RelativeLayout
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/my_primary"
-        android:padding="10dp">
-
-        <TextView
-            android:id="@+id/other_username"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_centerVertical="true"
-            android:layout_marginStart="10dp"
-            android:layout_toRightOf="@id/profile_pic_layout"
-            android:text="Username"
-            android:textColor="@color/white"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <include android:id="@+id/profile_pic_layout"
-            layout="@layout/profile_pic_view"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginStart="10dp"
-            android:layout_toRightOf="@id/back_btn" />
+        android:layout_height="@dimen/chat_header_height"
+        android:background="?attr/colorSurface"
+        android:paddingStart="@dimen/spacing_1"
+        android:paddingEnd="@dimen/spacing_2">
 
         <ImageButton
             android:id="@+id/back_btn"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_centerVertical="true"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/icon_back"
-            app:tint="@color/white"/>
+            android:contentDescription="@string/back_button"
+            android:padding="12dp"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="?attr/colorControlNormal" />
+
+        <include
+            android:id="@+id/profile_pic_layout"
+            layout="@layout/profile_pic_view"
+            android:layout_width="@dimen/chat_avatar_size"
+            android:layout_height="@dimen/chat_avatar_size"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="@dimen/spacing_1"
+            android:layout_toEndOf="@id/back_btn" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="@dimen/spacing_3"
+            android:layout_marginEnd="@dimen/spacing_2"
+            android:layout_toEndOf="@id/profile_pic_layout"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/other_username"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/chat_header_placeholder"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="17sp"
+                android:textStyle="normal"
+                tools:text="Contact name" />
+
+            <TextView
+                android:id="@+id/other_last_seen_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="12sp"
+                android:visibility="gone"
+                tools:text="Online" />
+
+        </LinearLayout>
 
     </RelativeLayout>
+
+    <View
+        android:id="@+id/toolbar_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_below="@id/toolbar"
+        android:background="?attr/colorOutlineVariant" />
+
+    <TextView
+        android:id="@+id/typing_indicator"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/toolbar_divider"
+        android:background="?attr/colorSurface"
+        android:paddingStart="@dimen/spacing_4"
+        android:paddingTop="@dimen/spacing_1"
+        android:paddingEnd="@dimen/spacing_4"
+        android:paddingBottom="@dimen/spacing_1"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/chat_recycler_view"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
         android:layout_above="@id/bottom_layout"
-        android:layout_below="@id/toolbar" />
+        android:layout_below="@id/typing_indicator"
+        android:clipToPadding="false"
+        android:paddingTop="@dimen/spacing_2"
+        android:paddingBottom="@dimen/spacing_2" />
 
     <ProgressBar
         android:id="@+id/message_loading_progress"
@@ -61,36 +115,53 @@
     <RelativeLayout
         android:id="@+id/bottom_layout"
         android:layout_width="match_parent"
-        android:layout_height="80dp"
+        android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:padding="8dp">
+        android:background="?attr/colorSurface"
+        android:paddingStart="@dimen/spacing_3"
+        android:paddingTop="@dimen/spacing_2"
+        android:paddingEnd="@dimen/spacing_3"
+        android:paddingBottom="@dimen/spacing_2">
+
+        <View
+            android:id="@+id/input_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_alignParentTop="true"
+            android:background="?attr/colorOutlineVariant" />
 
         <EditText
             android:id="@+id/chat_message_input"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_centerInParent="true"
-            android:layout_marginStart="10dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginEnd="10dp"
-            android:layout_marginBottom="10dp"
-            android:layout_toLeftOf="@id/message_send_btn"
-            android:background="@drawable/edit_text_rounded_corner"
-            android:elevation="4dp"
-            android:hint="Write message here"
-            android:padding="10dp"/>
+            android:layout_height="@dimen/chat_input_height"
+            android:layout_below="@id/input_divider"
+            android:layout_marginTop="@dimen/spacing_2"
+            android:layout_marginEnd="@dimen/spacing_2"
+            android:layout_toStartOf="@id/message_send_btn"
+            android:background="@drawable/chat_input_background"
+            android:gravity="center_vertical"
+            android:hint="@string/write_message_hint"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine|textCapSentences"
+            android:maxLines="4"
+            android:paddingStart="@dimen/spacing_4"
+            android:paddingEnd="@dimen/spacing_4"
+            android:textColor="?attr/colorOnSurface"
+            android:textColorHint="?attr/colorOnSurfaceVariant"
+            android:textSize="15sp" />
 
         <ImageButton
             android:id="@+id/message_send_btn"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="@dimen/chat_send_button_size"
+            android:layout_height="@dimen/chat_send_button_size"
             android:layout_alignParentEnd="true"
-            android:layout_centerInParent="true"
-            android:layout_marginStart="10dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp"
+            android:layout_alignTop="@id/chat_message_input"
+            android:layout_marginTop="@dimen/spacing_1"
+            android:background="@drawable/send_button_background"
+            android:contentDescription="@string/send_message"
+            android:padding="10dp"
             android:src="@drawable/icon_send"
-            app:tint="@color/my_secondary" />
+            app:tint="?attr/colorOnPrimary" />
 
     </RelativeLayout>
 </RelativeLayout>

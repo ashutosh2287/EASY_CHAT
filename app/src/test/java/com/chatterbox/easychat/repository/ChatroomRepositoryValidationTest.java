@@ -76,6 +76,19 @@ public class ChatroomRepositoryValidationTest {
                 chatroom(ChatroomIdGenerator.getChatroomId(ALICE, BOB), Arrays.asList(BOB, ALICE)));
     }
 
+    @Test
+    public void validateChatroomModel_acceptsLegacyReversedChatroomId() {
+        ChatroomRepository.validateChatroomModel(chatroom("bob_alice", Arrays.asList(ALICE, BOB)));
+    }
+
+    @Test
+    public void validateChatroomModel_rejectsUnrelatedChatroomId() {
+        expectIllegalArgument(
+                () -> ChatroomRepository.validateChatroomModel(
+                        chatroom("alice_carol", Arrays.asList(ALICE, BOB))),
+                "Chatroom ID does not match its participants");
+    }
+
     // --- validatedUserIds ---
 
     @Test

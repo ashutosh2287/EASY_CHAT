@@ -48,6 +48,11 @@ dependencies {
     implementation(libs.constraintlayout)
     implementation(libs.ccp)
 
+    // App Check - Use debug provider for development, Play Integrity for production
+    implementation(libs.appcheck)
+    debugImplementation(libs.appcheck.debug)
+    releaseImplementation(libs.appcheck.playintegrity)
+
     testImplementation(libs.junit)
     testImplementation(libs.arch.core.testing)
     testImplementation(libs.robolectric)
@@ -56,5 +61,4 @@ dependencies {
     implementation(libs.integrity)
     implementation(libs.glide)
     annotationProcessor(libs.compiler)
-
 }

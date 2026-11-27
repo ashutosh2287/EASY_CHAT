@@ -6,14 +6,19 @@ import android.net.Uri;
 import android.widget.ImageView;
 import android.widget.Toast;
 
+import androidx.annotation.StringRes;
 
 import com.chatterbox.easychat.model.UserModel;
 
 
 public class AndroidUtil {
 
-    public static  void showToast(Context context,String message){
-        Toast.makeText(context,message,Toast.LENGTH_LONG).show();
+    public static void showToast(Context context, String message) {
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+    }
+
+    public static void showToast(Context context, @StringRes int messageRes) {
+        Toast.makeText(context, messageRes, Toast.LENGTH_LONG).show();
     }
 
     public static void passUserModelAsIntent(Intent intent, UserModel model){

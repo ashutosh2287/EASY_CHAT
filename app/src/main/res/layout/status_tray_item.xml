@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="@dimen/status_item_width"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingTop="@dimen/spacing_2">
+
+    <FrameLayout
+        android:id="@+id/status_ring_frame"
+        android:layout_width="@dimen/status_ring_size"
+        android:layout_height="@dimen/status_ring_size"
+        android:background="@drawable/status_ring_unseen">
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/status_avatar"
+            android:layout_width="@dimen/status_thumb_size"
+            android:layout_height="@dimen/status_thumb_size"
+            android:layout_gravity="center"
+            android:contentDescription="@string/status"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_person_placeholder"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
+
+        <ImageView
+            android:id="@+id/status_add_badge"
+            android:layout_width="@dimen/status_badge_size"
+            android:layout_height="@dimen/status_badge_size"
+            android:layout_gravity="bottom|end"
+            android:background="@drawable/circular_bg"
+            android:backgroundTint="?attr/colorPrimary"
+            android:contentDescription="@string/my_status"
+            android:src="@drawable/ic_add"
+            android:visibility="gone"
+            app:tint="?attr/colorOnPrimary" />
+
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/status_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_1"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:textColor="?attr/colorOnSurface"
+        android:textSize="12sp"
+        tools:text="My status" />
+
+</LinearLayout>

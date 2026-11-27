@@ -1,18 +1,101 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Base.Theme.EasyChat" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your dark theme here. -->
-        <!-- <item name="colorPrimary">@color/my_dark_primary</item> -->
-        <item name="colorPrimary">@color/my_primary</item>
-        <item name="colorPrimaryVariant">@color/my_primary</item>
-        <item name="colorOnPrimary">@color/white</item>
-
-        <item name="colorSecondary">@color/my_secondary</item>
-        <item name="colorSecondaryVariant">@color/my_secondary</item>
-        <item name="colorOnSecondary">@color/black</item>
-
-        <item name="android:windowBackground">@color/off_white</item>
-
-
+<resources>
+    <!-- Night variants. The style bodies are identical to values/themes.xml; the
+         referenced color resources resolve to their values-night definitions. -->
+    <style name="Theme.EasyChat.Indigo" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/indigo_primary</item>
+        <item name="colorOnPrimary">@color/indigo_on_primary</item>
+        <item name="colorPrimaryContainer">@color/indigo_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/indigo_on_primary_container</item>
+        <item name="colorSecondary">@color/indigo_secondary</item>
+        <item name="colorOnSecondary">@color/indigo_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/indigo_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/indigo_on_secondary_container</item>
+        <item name="colorTertiary">@color/indigo_tertiary</item>
+        <item name="colorOnTertiary">@color/indigo_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/indigo_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/indigo_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/indigo_primary_container</item>
     </style>
+
+    <style name="Theme.EasyChat.Violet" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/violet_primary</item>
+        <item name="colorOnPrimary">@color/violet_on_primary</item>
+        <item name="colorPrimaryContainer">@color/violet_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/violet_on_primary_container</item>
+        <item name="colorSecondary">@color/violet_secondary</item>
+        <item name="colorOnSecondary">@color/violet_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/violet_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/violet_on_secondary_container</item>
+        <item name="colorTertiary">@color/violet_tertiary</item>
+        <item name="colorOnTertiary">@color/violet_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/violet_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/violet_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/violet_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Azure" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/azure_primary</item>
+        <item name="colorOnPrimary">@color/azure_on_primary</item>
+        <item name="colorPrimaryContainer">@color/azure_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/azure_on_primary_container</item>
+        <item name="colorSecondary">@color/azure_secondary</item>
+        <item name="colorOnSecondary">@color/azure_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/azure_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/azure_on_secondary_container</item>
+        <item name="colorTertiary">@color/azure_tertiary</item>
+        <item name="colorOnTertiary">@color/azure_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/azure_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/azure_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/azure_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Teal" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/teal_primary</item>
+        <item name="colorOnPrimary">@color/teal_on_primary</item>
+        <item name="colorPrimaryContainer">@color/teal_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/teal_on_primary_container</item>
+        <item name="colorSecondary">@color/teal_secondary</item>
+        <item name="colorOnSecondary">@color/teal_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/teal_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/teal_on_secondary_container</item>
+        <item name="colorTertiary">@color/teal_tertiary</item>
+        <item name="colorOnTertiary">@color/teal_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/teal_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/teal_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/teal_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Rose" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/rose_primary</item>
+        <item name="colorOnPrimary">@color/rose_on_primary</item>
+        <item name="colorPrimaryContainer">@color/rose_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/rose_on_primary_container</item>
+        <item name="colorSecondary">@color/rose_secondary</item>
+        <item name="colorOnSecondary">@color/rose_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/rose_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/rose_on_secondary_container</item>
+        <item name="colorTertiary">@color/rose_tertiary</item>
+        <item name="colorOnTertiary">@color/rose_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/rose_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/rose_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/rose_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Forest" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/forest_primary</item>
+        <item name="colorOnPrimary">@color/forest_on_primary</item>
+        <item name="colorPrimaryContainer">@color/forest_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/forest_on_primary_container</item>
+        <item name="colorSecondary">@color/forest_secondary</item>
+        <item name="colorOnSecondary">@color/forest_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/forest_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/forest_on_secondary_container</item>
+        <item name="colorTertiary">@color/forest_tertiary</item>
+        <item name="colorOnTertiary">@color/forest_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/forest_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/forest_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/forest_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat" parent="Theme.EasyChat.Indigo" />
 </resources>

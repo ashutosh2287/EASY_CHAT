@@ -2,6 +2,9 @@
   "firestore": {
     "rules": "app/firestore.rules"
   },
+  "storage": {
+    "rules": "app/storage.rules"
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",

@@ -1,17 +1,309 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+    <!-- Base theme: shared surfaces, shapes and typography. Accent roles are set by
+         the palette-specific themes below so they can be switched at runtime. -->
     <style name="Base.Theme.EasyChat" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <item name="colorPrimary">@color/my_primary</item>
-        <item name="colorPrimaryVariant">@color/my_primary</item>
-        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimary">@color/indigo_primary</item>
+        <item name="colorOnPrimary">@color/indigo_on_primary</item>
+        <item name="colorPrimaryContainer">@color/indigo_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/indigo_on_primary_container</item>
+        <item name="colorSecondary">@color/indigo_secondary</item>
+        <item name="colorOnSecondary">@color/indigo_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/indigo_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/indigo_on_secondary_container</item>
+        <item name="colorTertiary">@color/indigo_tertiary</item>
+        <item name="colorOnTertiary">@color/indigo_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/indigo_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/indigo_on_tertiary_container</item>
 
-        <item name="colorSecondary">@color/my_secondary</item>
-        <item name="colorSecondaryVariant">@color/my_secondary</item>
-        <item name="colorOnSecondary">@color/black</item>
+        <item name="colorSurface">@color/colorSurface</item>
+        <item name="colorSurfaceVariant">@color/colorSurfaceContainer</item>
+        <item name="colorOnSurface">@color/colorOnSurface</item>
+        <item name="colorOnSurfaceVariant">@color/colorOnSurfaceVariant</item>
+        <item name="colorSurfaceContainer">@color/colorSurfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/colorSurfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/colorSurfaceContainerHighest</item>
+        <item name="android:colorBackground">@color/colorBackground</item>
+        <item name="colorOutline">@color/colorOutline</item>
+        <item name="colorOutlineVariant">@color/colorOutlineVariant</item>
 
+        <item name="colorError">@color/colorError</item>
+        <item name="colorOnError">@color/colorOnError</item>
+        <item name="colorErrorContainer">@color/colorErrorContainer</item>
+        <item name="colorOnErrorContainer">@color/colorOnErrorContainer</item>
 
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.EasyChat.SmallComponent</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.EasyChat.MediumComponent</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.EasyChat.LargeComponent</item>
+
+        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.EasyChat.HeadlineLarge</item>
+        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.EasyChat.HeadlineMedium</item>
+        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.EasyChat.HeadlineSmall</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.EasyChat.TitleLarge</item>
+        <item name="textAppearanceTitleMedium">@style/TextAppearance.EasyChat.TitleMedium</item>
+        <item name="textAppearanceTitleSmall">@style/TextAppearance.EasyChat.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.EasyChat.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.EasyChat.BodyMedium</item>
+        <item name="textAppearanceBodySmall">@style/TextAppearance.EasyChat.BodySmall</item>
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.EasyChat.LabelLarge</item>
+        <item name="textAppearanceLabelMedium">@style/TextAppearance.EasyChat.LabelMedium</item>
+        <item name="textAppearanceLabelSmall">@style/TextAppearance.EasyChat.LabelSmall</item>
+
+        <item name="colorControlHighlight">@color/indigo_primary_container</item>
+        <item name="colorAccent">?attr/colorPrimary</item>
+
+        <!-- Chat bubbles: sent follows the active accent, received is neutral. -->
+        <item name="chatBubbleSentBackground">?attr/colorPrimaryContainer</item>
+        <item name="chatBubbleSentText">?attr/colorOnPrimaryContainer</item>
+        <item name="chatBubbleReceivedBackground">@color/bubble_received_bg</item>
+        <item name="chatBubbleReceivedText">@color/bubble_received_text</item>
+        <item name="chatBubbleReceivedStroke">@color/bubble_received_stroke</item>
+        <item name="textAppearanceEasyChatChatMessage">@style/TextAppearance.EasyChat.ChatMessage</item>
+        <item name="textAppearanceEasyChatChatMeta">@style/TextAppearance.EasyChat.ChatMeta</item>
+
+        <item name="android:windowBackground">@color/colorBackground</item>
     </style>
 
-    <style name="Theme.EasyChat" parent="Base.Theme.EasyChat" />
+    <!-- Six accent themes. Each maps palette colors to Material 3 roles. -->
+    <style name="Theme.EasyChat.Indigo" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/indigo_primary</item>
+        <item name="colorOnPrimary">@color/indigo_on_primary</item>
+        <item name="colorPrimaryContainer">@color/indigo_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/indigo_on_primary_container</item>
+        <item name="colorSecondary">@color/indigo_secondary</item>
+        <item name="colorOnSecondary">@color/indigo_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/indigo_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/indigo_on_secondary_container</item>
+        <item name="colorTertiary">@color/indigo_tertiary</item>
+        <item name="colorOnTertiary">@color/indigo_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/indigo_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/indigo_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/indigo_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Violet" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/violet_primary</item>
+        <item name="colorOnPrimary">@color/violet_on_primary</item>
+        <item name="colorPrimaryContainer">@color/violet_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/violet_on_primary_container</item>
+        <item name="colorSecondary">@color/violet_secondary</item>
+        <item name="colorOnSecondary">@color/violet_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/violet_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/violet_on_secondary_container</item>
+        <item name="colorTertiary">@color/violet_tertiary</item>
+        <item name="colorOnTertiary">@color/violet_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/violet_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/violet_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/violet_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Azure" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/azure_primary</item>
+        <item name="colorOnPrimary">@color/azure_on_primary</item>
+        <item name="colorPrimaryContainer">@color/azure_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/azure_on_primary_container</item>
+        <item name="colorSecondary">@color/azure_secondary</item>
+        <item name="colorOnSecondary">@color/azure_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/azure_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/azure_on_secondary_container</item>
+        <item name="colorTertiary">@color/azure_tertiary</item>
+        <item name="colorOnTertiary">@color/azure_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/azure_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/azure_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/azure_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Teal" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/teal_primary</item>
+        <item name="colorOnPrimary">@color/teal_on_primary</item>
+        <item name="colorPrimaryContainer">@color/teal_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/teal_on_primary_container</item>
+        <item name="colorSecondary">@color/teal_secondary</item>
+        <item name="colorOnSecondary">@color/teal_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/teal_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/teal_on_secondary_container</item>
+        <item name="colorTertiary">@color/teal_tertiary</item>
+        <item name="colorOnTertiary">@color/teal_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/teal_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/teal_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/teal_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Rose" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/rose_primary</item>
+        <item name="colorOnPrimary">@color/rose_on_primary</item>
+        <item name="colorPrimaryContainer">@color/rose_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/rose_on_primary_container</item>
+        <item name="colorSecondary">@color/rose_secondary</item>
+        <item name="colorOnSecondary">@color/rose_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/rose_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/rose_on_secondary_container</item>
+        <item name="colorTertiary">@color/rose_tertiary</item>
+        <item name="colorOnTertiary">@color/rose_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/rose_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/rose_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/rose_primary_container</item>
+    </style>
+
+    <style name="Theme.EasyChat.Forest" parent="Base.Theme.EasyChat">
+        <item name="colorPrimary">@color/forest_primary</item>
+        <item name="colorOnPrimary">@color/forest_on_primary</item>
+        <item name="colorPrimaryContainer">@color/forest_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/forest_on_primary_container</item>
+        <item name="colorSecondary">@color/forest_secondary</item>
+        <item name="colorOnSecondary">@color/forest_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/forest_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/forest_on_secondary_container</item>
+        <item name="colorTertiary">@color/forest_tertiary</item>
+        <item name="colorOnTertiary">@color/forest_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/forest_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/forest_on_tertiary_container</item>
+        <item name="colorControlHighlight">@color/forest_primary_container</item>
+    </style>
+
+    <!-- Manifest default; ThemeManager can swap to any palette at runtime. -->
+    <style name="Theme.EasyChat" parent="Theme.EasyChat.Indigo" />
+
+    <!-- Shape appearances -->
+    <style name="ShapeAppearance.EasyChat.SmallComponent" parent="ShapeAppearance.Material3.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">8dp</item>
+    </style>
+    <style name="ShapeAppearance.EasyChat.MediumComponent" parent="ShapeAppearance.Material3.MediumComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+    <style name="ShapeAppearance.EasyChat.LargeComponent" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+    <style name="ShapeAppearance.EasyChat.Circular" parent="ShapeAppearance.Material3.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+    <style name="ShapeAppearance.EasyChat.Indicator" parent="ShapeAppearance.Material3.SmallComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">2dp</item>
+    </style>
+
+    <!-- Compact bottom navigation: a short accent line, not a large pill. -->
+    <style name="Widget.EasyChat.BottomNavigation.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:width">24dp</item>
+        <item name="android:height">3dp</item>
+        <item name="color">?attr/colorPrimary</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.EasyChat.Indicator</item>
+    </style>
+
+    <!-- Typography uses theme attributes so every accent inherits correctly. -->
+    <style name="TextAppearance.EasyChat.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.TitleLarge" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.BodySmall" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <!-- Chat text is intentionally smaller and lighter than the standard scale. -->
+    <style name="TextAppearance.EasyChat.ChatMessage" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:textSize">15sp</item>
+        <item name="fontFamily">sans-serif</item>
+    </style>
+    <style name="TextAppearance.EasyChat.ChatMeta" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textSize">11sp</item>
+        <item name="fontFamily">sans-serif</item>
+    </style>
+    <style name="TextAppearance.EasyChat.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.LabelMedium" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+    <style name="TextAppearance.EasyChat.LabelSmall" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="TextAppearance.EasyChat.BottomNav" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">12sp</item>
+        <item name="fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Shared component styles -->
+    <style name="Widget.EasyChat.Button.Primary" parent="Widget.Material3.Button">
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="Widget.EasyChat.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <style name="Widget.EasyChat.Button.Auth" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/auth_button_background</item>
+        <item name="android:textColor">@color/auth_button_foreground</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- Slim outlined auth fields: 1dp stroke, 12dp radius, no elevation. -->
+    <style name="Widget.EasyChat.TextInputLayout.Auth" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundMode">outline</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">1dp</item>
+        <item name="boxStrokeColor">@color/auth_input_stroke</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+        <item name="hintTextColor">?attr/colorPrimary</item>
+        <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
+        <item name="startIconTint">?attr/colorOnSurfaceVariant</item>
+        <item name="android:minHeight">@dimen/auth_input_height</item>
+    </style>
+
+    <!-- Step indicator -->
+    <style name="StepIndicator" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:layout_width">32dp</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:minWidth">28dp</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/step_indicator_bg</item>
+    </style>
+    <style name="StepIndicator.Active" parent="StepIndicator">
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="android:background">@drawable/step_indicator_active_bg</item>
+    </style>
+    <style name="StepIndicator.Inactive" parent="StepIndicator">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
 </resources>

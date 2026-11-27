@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spacing scale (4dp base) -->
+    <dimen name="spacing_1">4dp</dimen>
+    <dimen name="spacing_2">8dp</dimen>
+    <dimen name="spacing_3">12dp</dimen>
+    <dimen name="spacing_4">16dp</dimen>
+    <dimen name="spacing_5">20dp</dimen>
+    <dimen name="spacing_6">24dp</dimen>
+    <dimen name="spacing_7">28dp</dimen>
+    <dimen name="spacing_8">32dp</dimen>
+    <dimen name="spacing_9">36dp</dimen>
+    <dimen name="spacing_10">40dp</dimen>
+    <dimen name="spacing_12">48dp</dimen>
+    <dimen name="spacing_16">64dp</dimen>
+
+    <!-- Component-specific -->
+    <dimen name="avatar_size_small">32dp</dimen>
+    <dimen name="avatar_size_medium">40dp</dimen>
+    <dimen name="avatar_size_large">56dp</dimen>
+    <dimen name="avatar_size_xlarge">72dp</dimen>
+
+    <!-- Chat: plain rounded rectangles, no tails. -->
+    <dimen name="chat_bubble_max_width">280dp</dimen>
+    <dimen name="chat_bubble_padding_horizontal">12dp</dimen>
+    <dimen name="chat_bubble_padding_vertical">8dp</dimen>
+    <dimen name="chat_bubble_corner_radius">16dp</dimen>
+    <dimen name="chat_bubble_small_corner">4dp</dimen>
+    <dimen name="chat_header_height">56dp</dimen>
+    <dimen name="chat_avatar_size">40dp</dimen>
+    <dimen name="chat_input_height">48dp</dimen>
+    <dimen name="chat_send_button_size">40dp</dimen>
+
+    <dimen name="input_height">48dp</dimen>
+    <dimen name="auth_input_height">56dp</dimen>
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="icon_size_small">20dp</dimen>
+    <dimen name="icon_size_medium">24dp</dimen>
+    <dimen name="icon_size_large">28dp</dimen>
+
+    <dimen name="fab_size">56dp</dimen>
+    <dimen name="fab_margin">16dp</dimen>
+    <!-- Compact BottomNavigationView is 64dp tall; keep the FAB clear of it. -->
+    <dimen name="fab_margin_with_bottom_nav">80dp</dimen>
+    <dimen name="bottom_nav_height">64dp</dimen>
+
+    <dimen name="online_indicator_size">12dp</dimen>
+    <dimen name="unread_badge_min_width">20dp</dimen>
+    <dimen name="unread_badge_height">20dp</dimen>
+
+    <!-- Profile: compact rows and enough scroll padding to clear the bottom nav. -->
+    <dimen name="profile_avatar_size">88dp</dimen>
+    <dimen name="profile_avatar_badge_size">28dp</dimen>
+    <dimen name="profile_header_min_height">104dp</dimen>
+    <dimen name="profile_row_height">56dp</dimen>
+    <dimen name="profile_action_height">40dp</dimen>
+    <dimen name="profile_divider_inset">64dp</dimen>
+    <dimen name="profile_bottom_padding">88dp</dimen>
+
+    <!-- Status tray: compact row above the recent-chat list. -->
+    <dimen name="status_tray_height">96dp</dimen>
+    <dimen name="status_item_width">76dp</dimen>
+    <dimen name="status_ring_size">56dp</dimen>
+    <dimen name="status_thumb_size">52dp</dimen>
+    <dimen name="status_badge_size">20dp</dimen>
+</resources>

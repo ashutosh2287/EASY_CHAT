@@ -1,15 +1,136 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="my_primary">#998E55</color>
-    <color name="my_secondary">#100F01</color>
+    <!-- Accent palettes (light). Each theme style maps these to M3 color roles. -->
+    <!-- Indigo (default) -->
+    <color name="indigo_primary">#4F46E5</color>
+    <color name="indigo_on_primary">#FFFFFF</color>
+    <color name="indigo_primary_container">#E0E7FF</color>
+    <color name="indigo_on_primary_container">#1E1B4B</color>
+    <color name="indigo_secondary">#7C3AED</color>
+    <color name="indigo_on_secondary">#FFFFFF</color>
+    <color name="indigo_secondary_container">#EDE9FE</color>
+    <color name="indigo_on_secondary_container">#2E1065</color>
+    <color name="indigo_tertiary">#0E7490</color>
+    <color name="indigo_on_tertiary">#FFFFFF</color>
+    <color name="indigo_tertiary_container">#CFFAFE</color>
+    <color name="indigo_on_tertiary_container">#083344</color>
 
-    <color name="black">#FF000000</color>
+    <!-- Violet -->
+    <color name="violet_primary">#7C3AED</color>
+    <color name="violet_on_primary">#FFFFFF</color>
+    <color name="violet_primary_container">#EDE9FE</color>
+    <color name="violet_on_primary_container">#2E1065</color>
+    <color name="violet_secondary">#9333EA</color>
+    <color name="violet_on_secondary">#FFFFFF</color>
+    <color name="violet_secondary_container">#F3E8FF</color>
+    <color name="violet_on_secondary_container">#3B0764</color>
+    <color name="violet_tertiary">#DB2777</color>
+    <color name="violet_on_tertiary">#FFFFFF</color>
+    <color name="violet_tertiary_container">#FCE7F3</color>
+    <color name="violet_on_tertiary_container">#500724</color>
+
+    <!-- Azure -->
+    <color name="azure_primary">#2563EB</color>
+    <color name="azure_on_primary">#FFFFFF</color>
+    <color name="azure_primary_container">#DBEAFE</color>
+    <color name="azure_on_primary_container">#1E3A8A</color>
+    <color name="azure_secondary">#0369A1</color>
+    <color name="azure_on_secondary">#FFFFFF</color>
+    <color name="azure_secondary_container">#E0F2FE</color>
+    <color name="azure_on_secondary_container">#082F49</color>
+    <color name="azure_tertiary">#0891B2</color>
+    <color name="azure_on_tertiary">#FFFFFF</color>
+    <color name="azure_tertiary_container">#CFFAFE</color>
+    <color name="azure_on_tertiary_container">#083344</color>
+
+    <!-- Teal -->
+    <color name="teal_primary">#0D9488</color>
+    <color name="teal_on_primary">#FFFFFF</color>
+    <color name="teal_primary_container">#CCFBF1</color>
+    <color name="teal_on_primary_container">#134E4A</color>
+    <color name="teal_secondary">#0F766E</color>
+    <color name="teal_on_secondary">#FFFFFF</color>
+    <color name="teal_secondary_container">#CCFBF1</color>
+    <color name="teal_on_secondary_container">#134E4A</color>
+    <color name="teal_tertiary">#2563EB</color>
+    <color name="teal_on_tertiary">#FFFFFF</color>
+    <color name="teal_tertiary_container">#DBEAFE</color>
+    <color name="teal_on_tertiary_container">#1E3A8A</color>
+
+    <!-- Rose -->
+    <color name="rose_primary">#E11D48</color>
+    <color name="rose_on_primary">#FFFFFF</color>
+    <color name="rose_primary_container">#FFE4E6</color>
+    <color name="rose_on_primary_container">#4C0519</color>
+    <color name="rose_secondary">#BE123C</color>
+    <color name="rose_on_secondary">#FFFFFF</color>
+    <color name="rose_secondary_container">#FFE4E6</color>
+    <color name="rose_on_secondary_container">#4C0519</color>
+    <color name="rose_tertiary">#7C3AED</color>
+    <color name="rose_on_tertiary">#FFFFFF</color>
+    <color name="rose_tertiary_container">#EDE9FE</color>
+    <color name="rose_on_tertiary_container">#2E1065</color>
+
+    <!-- Forest -->
+    <color name="forest_primary">#16A34A</color>
+    <color name="forest_on_primary">#FFFFFF</color>
+    <color name="forest_primary_container">#DCFCE7</color>
+    <color name="forest_on_primary_container">#14532D</color>
+    <color name="forest_secondary">#15803D</color>
+    <color name="forest_on_secondary">#FFFFFF</color>
+    <color name="forest_secondary_container">#DCFCE7</color>
+    <color name="forest_on_secondary_container">#14532D</color>
+    <color name="forest_tertiary">#0D9488</color>
+    <color name="forest_on_tertiary">#FFFFFF</color>
+    <color name="forest_tertiary_container">#CCFBF1</color>
+    <color name="forest_on_tertiary_container">#134E4A</color>
+
+    <!-- Shared surfaces / backgrounds (light) -->
+    <color name="colorSurface">#FBFBFE</color>
+    <color name="colorOnSurface">#1A1A2E</color>
+    <color name="colorSurfaceDim">#D5D4E4</color>
+    <color name="colorSurfaceBright">#FFFFFF</color>
+    <color name="colorSurfaceContainerLowest">#FFFFFF</color>
+    <color name="colorSurfaceContainerLow">#F4F3FA</color>
+    <color name="colorSurfaceContainer">#EDECF6</color>
+    <color name="colorSurfaceContainerHigh">#E1E0EE</color>
+    <color name="colorSurfaceContainerHighest">#D5D4E4</color>
+    <color name="colorBackground">#FBFBFE</color>
+    <color name="colorOnBackground">#1A1A2E</color>
+    <color name="colorOutline">#747696</color>
+    <color name="colorOutlineVariant">#C3C3D2</color>
+    <color name="colorOnSurfaceVariant">#5A5B77</color>
+
+    <!-- Error -->
+    <color name="colorError">#B3261E</color>
+    <color name="colorOnError">#FFFFFF</color>
+    <color name="colorErrorContainer">#F9DEDC</color>
+    <color name="colorOnErrorContainer">#410002</color>
+
+    <!-- Inverse -->
+    <color name="colorInverseSurface">#2E2D40</color>
+    <color name="colorInverseOnSurface">#EDECF6</color>
+    <color name="colorInversePrimary">#A5B4FC</color>
+
+    <!-- Fallbacks for places that cannot use theme attrs (manifest metadata, drawables) -->
+    <color name="my_primary">@color/indigo_primary</color>
+    <color name="my_secondary">@color/indigo_secondary</color>
+    <color name="colorPrimaryContainer">@color/indigo_primary_container</color>
+    <color name="colorSecondaryContainer">@color/indigo_secondary_container</color>
+    <color name="colorTertiaryContainer">@color/indigo_tertiary_container</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+    <color name="off_white">#FBFBFE</color>
+    <color name="Light_gray">#D5D4E4</color>
+    <color name="chat_color_sender">@color/indigo_primary</color>
+    <color name="chat_color_receiver">@color/indigo_secondary</color>
+    <color name="bubble_sender_bg">@color/indigo_primary_container</color>
+    <color name="bubble_sender_text">@color/indigo_on_primary_container</color>
+    <color name="bubble_deleted_bg">@color/colorSurfaceContainer</color>
+    <color name="bubble_deleted_text">@color/colorOnSurfaceVariant</color>
 
-    <color name="off_white">#FDFDFD</color>
-    <color name="Light_gray">#C3C3C3</color>
-
-    <color name="chat_color_sender">#070707</color>
-    <color name="chat_color_receiver">#47A9BD</color>
-
+    <!-- Neutral received bubble (light). Sent bubbles use colorPrimaryContainer. -->
+    <color name="bubble_received_bg">#FFFFFF</color>
+    <color name="bubble_received_text">#1F2937</color>
+    <color name="bubble_received_stroke">#E5E7EB</color>
 </resources>

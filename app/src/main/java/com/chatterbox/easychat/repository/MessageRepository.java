@@ -78,6 +78,22 @@ public class MessageRepository {
         getChatroomReference(chatroomId).get().addOnCompleteListener(callback);
     }
 
+    /** Edits a message's text and marks it as edited (sender-only per security rules). */
+    public void editMessage(String chatroomId, String messageId, String newText,
+                            OnCompleteListener<Void> callback) {
+        getChatroomMessageReference(chatroomId).document(messageId)
+                .update("message", newText, "editedAt", FieldValue.serverTimestamp())
+                .addOnCompleteListener(callback);
+    }
+
+    /** Deletes a single message (either participant, per security rules). */
+    public void deleteMessage(String chatroomId, String messageId,
+                              OnCompleteListener<Void> callback) {
+        getChatroomMessageReference(chatroomId).document(messageId)
+                .delete()
+                .addOnCompleteListener(callback);
+    }
+
     public CollectionReference getAllChatrooms() {
         return db.collection("chatrooms");
     }

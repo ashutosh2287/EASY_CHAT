@@ -5,8 +5,10 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Log;
-
-import androidx.appcompat.app.AppCompatActivity;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
@@ -18,16 +20,26 @@ import com.google.android.gms.tasks.Task;
 import com.google.firebase.firestore.DocumentSnapshot;
 
 @SuppressLint("CustomSplashScreen")
-public class SplashActivity extends AppCompatActivity {
+public class SplashActivity extends BaseActivity {
 
     private static final String TAG = "SplashActivity";
     private final AuthRepository authRepository = new AuthRepository();
     private final UserRepository userRepository = new UserRepository();
 
+    private ImageView logoImage;
+    private TextView logoText;
+    private ProgressBar loadingProgress;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_splash);
+
+        logoImage = findViewById(R.id.logo_image);
+        logoText = findViewById(R.id.logo_text);
+        loadingProgress = findViewById(R.id.loading_progress);
+
+        startLogoAnimation();
 
         if (isFinishing()) {
             return;
@@ -74,6 +86,40 @@ public class SplashActivity extends AppCompatActivity {
         }
     }
 
+    private void startLogoAnimation() {
+        logoImage.setAlpha(0f);
+        logoImage.setScaleX(0.5f);
+        logoImage.setScaleY(0.5f);
+
+        logoText.setAlpha(0f);
+        logoText.setTranslationY(30f);
+
+        loadingProgress.setAlpha(0f);
+
+        logoImage.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(600)
+                .setInterpolator(new AccelerateDecelerateInterpolator())
+                .setStartDelay(100)
+                .start();
+
+        logoText.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(500)
+                .setInterpolator(new AccelerateDecelerateInterpolator())
+                .setStartDelay(400)
+                .start();
+
+        loadingProgress.animate()
+                .alpha(1f)
+                .setDuration(400)
+                .setStartDelay(800)
+                .start();
+    }
+
     private void startDefaultFlow() {
         new Handler().postDelayed(() -> {
             if (isFinishing()) {
@@ -84,7 +130,8 @@ public class SplashActivity extends AppCompatActivity {
             } else {
                 startActivity(new Intent(SplashActivity.this, LoginPhoneNumberActivity.class));
             }
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
             finish();
-        }, 1000);
+        }, 1200);
     }
 }
