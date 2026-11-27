@@ -23,6 +23,20 @@
         android:paddingBottom="@dimen/chat_bubble_padding_vertical"
         android:visibility="gone">
 
+        <!-- Only shown in group chats where sender names are meaningful. -->
+        <TextView
+            android:id="@+id/left_chat_sender"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorPrimary"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="Alice" />
+
         <TextView
             android:id="@+id/left_chat_textview"
             android:layout_width="wrap_content"

@@ -2,7 +2,6 @@ package com.chatterbox.easychat.adapter;
 
 import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -23,29 +22,73 @@ import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.ChatroomRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.firebase.ui.firestore.FirestoreRecyclerAdapter;
-import com.firebase.ui.firestore.FirestoreRecyclerOptions;
 import com.google.android.gms.tasks.OnCompleteListener;
-import com.google.android.gms.tasks.Task;
 import com.google.firebase.firestore.DocumentSnapshot;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
-public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserModel, SearchUserRecyclerAdapter.UserModelViewHolder> {
+/** Shared result rows for user search, chat start, and group member selection. */
+public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRecyclerAdapter.UserModelViewHolder> {
 
-    Context context;
-    AuthRepository authRepository;
-    UserRepository userRepository;
-    UserModel currentUserModel;
+    public interface SelectionListener {
+        void onSelectionChanged(UserModel user, boolean selected);
+    }
 
-    public SearchUserRecyclerAdapter(@NonNull FirestoreRecyclerOptions<UserModel> options, Context context) {
-        super(options);
+    private final Context context;
+    private final AuthRepository authRepository;
+    private final UserRepository userRepository;
+    private final SelectionListener selectionListener;
+    private final Set<String> selectedIds = new HashSet<>();
+    /** Users already in a group: visible in search but not selectable. */
+    private final Set<String> disabledIds = new HashSet<>();
+    private final List<UserModel> users = new ArrayList<>();
+    private UserModel currentUserModel;
+
+    public SearchUserRecyclerAdapter(@NonNull List<UserModel> users, Context context) {
+        this(users, context, null);
+    }
+
+    public SearchUserRecyclerAdapter(@NonNull List<UserModel> users, Context context,
+                                     SelectionListener listener) {
         this.context = context;
+        this.selectionListener = listener;
         this.authRepository = new AuthRepository();
         this.userRepository = new UserRepository();
+        submitList(users);
         fetchCurrentUser();
+    }
+
+    public void submitList(List<UserModel> next) {
+        users.clear();
+        if (next != null) {
+            users.addAll(next);
+        }
+        notifyDataSetChanged();
+    }
+
+    /** Keeps the row checkmarks in sync when a chip is removed from the selection. */
+    public void setSelectedIds(java.util.Collection<String> ids) {
+        selectedIds.clear();
+        if (ids != null) {
+            selectedIds.addAll(ids);
+        }
+        notifyDataSetChanged();
+    }
+
+    /** Blocks re-adding current members when the rows are used in group info. */
+    public void setDisabledIds(java.util.Collection<String> ids) {
+        disabledIds.clear();
+        if (ids != null) {
+            disabledIds.addAll(ids);
+        }
+        notifyDataSetChanged();
     }
 
     private void fetchCurrentUser() {
@@ -53,7 +96,7 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
         if (currentUserId != null) {
             userRepository.getUser(currentUserId, new OnCompleteListener<DocumentSnapshot>() {
                 @Override
-                public void onComplete(@NonNull Task<DocumentSnapshot> task) {
+                public void onComplete(@NonNull com.google.android.gms.tasks.Task<DocumentSnapshot> task) {
                     if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
                         currentUserModel = task.getResult().toObject(UserModel.class);
                     }
@@ -63,10 +106,11 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
     }
 
     @Override
-    protected void onBindViewHolder(@NonNull UserModelViewHolder holder, int position, @NonNull UserModel model) {
+    public void onBindViewHolder(@NonNull UserModelViewHolder holder, int position) {
+        UserModel model = users.get(position);
         String username = model.getUsername();
-
-        if (authRepository.currentUserId() != null && Objects.equals(authRepository.currentUserId(), model.getUserId())) {
+        String currentUserId = authRepository.currentUserId();
+        if (currentUserId != null && Objects.equals(currentUserId, model.getUserId())) {
             username += " (Me)";
         }
 
@@ -78,10 +122,42 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
                 .error(R.drawable.default_profile_pic)
                 .into(holder.profilePic);
 
+        boolean isSelected = selectionListener != null
+                && model.getUserId() != null && selectedIds.contains(model.getUserId());
+        holder.selectionCheck.setVisibility(isSelected ? View.VISIBLE : View.GONE);
+
         holder.itemView.setOnClickListener(v -> {
-            String currentUserId = authRepository.currentUserId();
+            if (selectionListener != null) {
+                String targetId = model.getUserId();
+                if (targetId == null || currentUserId == null) {
+                    AndroidUtil.showToast(context, R.string.not_signed_in);
+                    return;
+                }
+                if (targetId.equals(currentUserId)) {
+                    AndroidUtil.showToast(context, R.string.group_self_member);
+                    return;
+                }
+                if (disabledIds.contains(targetId)) {
+                    AndroidUtil.showToast(context, R.string.group_already_member);
+                    return;
+                }
+
+                boolean nowSelected;
+                if (selectedIds.contains(targetId)) {
+                    selectedIds.remove(targetId);
+                    nowSelected = false;
+                } else {
+                    selectedIds.add(targetId);
+                    nowSelected = true;
+                }
+                holder.selectionCheck.setVisibility(nowSelected ? View.VISIBLE : View.GONE);
+                selectionListener.onSelectionChanged(model, nowSelected);
+                return;
+            }
+
             if (currentUserId == null || model.getUserId() == null) {
                 Log.e("SearchAdapter", "User IDs are null, cannot create chat");
+                AndroidUtil.showToast(context, R.string.not_signed_in);
                 return;
             }
             if (currentUserModel == null) {
@@ -95,7 +171,7 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
 
             ChatroomModel chatroomModel = new ChatroomModel();
             chatroomModel.setChatroomId(chatroomId);
-            chatroomModel.setUserIds(java.util.Arrays.asList(currentUserId, model.getUserId()));
+            chatroomModel.setUserIds(Arrays.asList(currentUserId, model.getUserId()));
             chatroomModel.setLastMessage("");
             chatroomModel.setLastMessageSenderId("");
 
@@ -112,7 +188,7 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
             chatroomRepository.createChatroomSafely(chatroomModel,
                     new OnCompleteListener<DocumentSnapshot>() {
                         @Override
-                        public void onComplete(@NonNull com.google.android.gms.tasks.Task<com.google.firebase.firestore.DocumentSnapshot> task) {
+                        public void onComplete(@NonNull com.google.android.gms.tasks.Task<DocumentSnapshot> task) {
                             if (task.isSuccessful()) {
                                 Log.d("Chatroom", "Chatroom created/updated");
                             } else {
@@ -127,26 +203,30 @@ public class SearchUserRecyclerAdapter extends FirestoreRecyclerAdapter<UserMode
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         });
-
-
     }
-
 
     @NonNull
     @Override
-    public  UserModelViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(context).inflate(R.layout.search_user_recycler_row,parent,false);
+    public UserModelViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(context).inflate(R.layout.search_user_recycler_row, parent, false);
         return new UserModelViewHolder(view);
     }
 
-    static class UserModelViewHolder extends RecyclerView.ViewHolder{
-        TextView usernameText;
-        ImageView profilePic;
+    @Override
+    public int getItemCount() {
+        return users.size();
+    }
 
-        public UserModelViewHolder(@NonNull View itemView) {
+    static class UserModelViewHolder extends RecyclerView.ViewHolder {
+        final TextView usernameText;
+        final ImageView profilePic;
+        final ImageView selectionCheck;
+
+        UserModelViewHolder(@NonNull View itemView) {
             super(itemView);
             usernameText = itemView.findViewById(R.id.user_name_text);
             profilePic = itemView.findViewById(R.id.profile_pic_image_view);
+            selectionCheck = itemView.findViewById(R.id.member_selected_check);
         }
     }
 }

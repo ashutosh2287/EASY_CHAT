@@ -2,9 +2,11 @@
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
+    android:clipToPadding="false"
+    android:fitsSystemWindows="false"
     tools:context=".MainActivity">
 
     <com.google.android.material.appbar.AppBarLayout
@@ -24,10 +26,13 @@
 
     </com.google.android.material.appbar.AppBarLayout>
 
+    <!-- Content ends above the navigation bar; fragments own their internal padding. -->
     <FrameLayout
         android:id="@+id/main_frame_layout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="@dimen/bottom_nav_height"
         app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
     <View
@@ -44,10 +49,14 @@
         android:layout_height="@dimen/bottom_nav_height"
         android:layout_gravity="bottom"
         android:background="?attr/colorSurface"
+        android:elevation="0dp"
+        android:paddingTop="4dp"
         app:itemActiveIndicatorStyle="@style/Widget.EasyChat.BottomNavigation.ActiveIndicator"
-        app:itemIconSize="@dimen/icon_size_medium"
+        app:itemIconSize="@dimen/bottom_nav_icon_size"
+        app:itemIconPadding="@dimen/bottom_nav_icon_padding"
+        app:itemMinHeight="@dimen/bottom_nav_height"
         app:itemIconTint="@color/bottom_nav_item_colors"
-        app:itemTextAppearanceActive="@style/TextAppearance.EasyChat.BottomNav"
+        app:itemTextAppearanceActive="@style/TextAppearance.EasyChat.BottomNav.Active"
         app:itemTextAppearanceInactive="@style/TextAppearance.EasyChat.BottomNav"
         app:itemTextColor="@color/bottom_nav_item_colors"
         app:labelVisibilityMode="labeled"

@@ -27,6 +27,7 @@
     <dimen name="chat_bubble_corner_radius">16dp</dimen>
     <dimen name="chat_bubble_small_corner">4dp</dimen>
     <dimen name="chat_header_height">56dp</dimen>
+    <dimen name="chat_date_chip_corner_radius">8dp</dimen>
     <dimen name="chat_avatar_size">40dp</dimen>
     <dimen name="chat_input_height">48dp</dimen>
     <dimen name="chat_send_button_size">40dp</dimen>
@@ -40,9 +41,14 @@
 
     <dimen name="fab_size">56dp</dimen>
     <dimen name="fab_margin">16dp</dimen>
-    <!-- Compact BottomNavigationView is 64dp tall; keep the FAB clear of it. -->
-    <dimen name="fab_margin_with_bottom_nav">80dp</dimen>
+    <!-- The content frame already reserves the bar height; this is the FAB gap inside it. -->
+    <dimen name="fab_margin_with_bottom_nav">16dp</dimen>
     <dimen name="bottom_nav_height">64dp</dimen>
+    <!-- Slightly larger than the generic medium icon; keeps Chat/Profile legible. -->
+    <dimen name="bottom_nav_icon_size">26dp</dimen>
+    <dimen name="bottom_nav_icon_padding">2dp</dimen>
+    <dimen name="bottom_nav_active_indicator_width">56dp</dimen>
+    <dimen name="bottom_nav_active_indicator_height">32dp</dimen>
 
     <dimen name="online_indicator_size">12dp</dimen>
     <dimen name="unread_badge_min_width">20dp</dimen>

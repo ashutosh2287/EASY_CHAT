@@ -7,10 +7,7 @@ import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.FirebaseFirestore;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Minimal Firebase utility class - only pure helpers that don't belong in repositories.
@@ -36,17 +33,12 @@ public class FirebaseUtil {
         }
     }
 
-    // ✅ Pure helper: Converts a timestamp to a string (formatted as HH:mm), returns empty if null/invalid
+    /**
+     * Backwards-compatible helper for callers that still use it. All UI formatting now goes
+     * through {@link TimeFormatUtils}, which owns the single 12-hour formatter.
+     */
     public static String timestampToString(Timestamp timestamp) {
-        if (timestamp == null) return ""; // Prevents crash if timestamp is null
-        try {
-            Date date = timestamp.toDate();
-            if (date == null) return "";
-            return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(date);
-        } catch (Exception e) {
-            Log.w("FirebaseUtil", "Invalid timestamp, returning empty string", e);
-            return "";
-        }
+        return TimeFormatUtils.formatTime(timestamp);
     }
 
     // Internal helpers for the pure methods above - not for external use

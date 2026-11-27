@@ -32,11 +32,16 @@
     <string name="search_user">Search User</string>
     <string name="username_hint">Username</string>
     <string name="search_hint">Search by username</string>
+    <string name="invalid_username">Type at least 3 characters</string>
     <string name="otp">OTP</string>
     <string name="mobile">Mobile</string>
     <string name="mobile_number_hint">Mobile number</string>
     <string name="search_users">Search Users</string>
     <string name="search_users_desc">Type a username to find and start chatting</string>
+    <string name="searching">Searching…</string>
+    <string name="no_users_found">No users found</string>
+    <string name="search_failed">Search failed: %1$s</string>
+    <string name="retry">Retry</string>
     <string name="accent_color">Accent color</string>
     <string name="accent_indigo">Indigo</string>
     <string name="accent_violet">Violet</string>
@@ -117,6 +122,53 @@
     <string name="loading_profile">Please wait, loading profile…</string>
     <string name="failed_start_chat">Failed to start chat</string>
 
+    <!-- Groups -->
+    <string name="new_group">New group</string>
+    <string name="group_name_hint">Group name</string>
+    <string name="group_selected_members">Selected members</string>
+    <string name="group_no_members_selected">Search for users to add them</string>
+    <string name="group_search_hint">Search by username</string>
+    <string name="group_search_invalid">Type at least 3 characters</string>
+    <string name="create_group">Create group</string>
+    <string name="group_name_invalid">Group name must be 1–40 characters</string>
+    <string name="group_select_member">Add at least one other member</string>
+    <string name="group_too_many_members">A group can have at most 50 members</string>
+    <string name="group_self_member">You are already in the group</string>
+    <string name="group_created">Group created</string>
+    <string name="group_create_failed">Failed to create group</string>
+    <string name="group_create_no_permission">You don\'t have permission to create this group.</string>
+    <string name="group_create_no_internet">No internet. Check your connection and try again.</string>
+    <string name="group_default_name">Group</string>
+    <string name="group_preview_from">%1$s: %2$s</string>
+    <string name="you_prefix">"You: "</string>
+    <string name="group_members_count">%1$d members</string>
+    <string name="group_unknown_member">a member</string>
+    <string name="group_you">You</string>
+    <string name="group_you_object">you</string>
+    <string name="group_event_created">%1$s created the group</string>
+    <string name="group_event_added">%1$s added %2$s</string>
+    <string name="group_event_removed">%1$s removed %2$s</string>
+    <string name="group_event_left">%1$s left the group</string>
+    <string name="group_access_denied">You are no longer a member of this group</string>
+
+    <!-- Group info / admin -->
+    <string name="group_info">Group info</string>
+    <string name="group_members">Members</string>
+    <string name="group_add_member">Add member</string>
+    <string name="group_change_name">Change group name</string>
+    <string name="group_leave">Leave group</string>
+    <string name="group_leave_confirm">Leave this group?</string>
+    <string name="group_remove_member">Remove from group</string>
+    <string name="remove">Remove</string>
+    <string name="group_remove_confirm">Remove %1$s from the group?</string>
+    <string name="group_admin">Admin</string>
+    <string name="group_already_member">Already a member</string>
+    <string name="group_member_added">Member added</string>
+    <string name="group_member_removed">Member removed</string>
+    <string name="group_name_updated">Group name updated</string>
+    <string name="group_left">You left the group</string>
+    <string name="group_action_failed">Couldn’t update group</string>
+
     <!-- Status (text-only, 24 hours) -->
     <string name="status">Status</string>
     <string name="my_status">My status</string>
@@ -138,4 +190,35 @@
     <string name="status_failed_delete">Failed to delete status</string>
     <string name="status_reply_prefix">Replying to status: %1$s</string>
     <string name="status_of">%1$d of %2$d</string>
+
+    <!-- Contact information / chat details -->
+    <string name="contact_info_title">Contact info</string>
+    <string name="contact_info">Contact information</string>
+    <string name="contact_phone_label">Phone number</string>
+    <string name="phone_not_available">Not available</string>
+    <string name="phone_private_hint">Phone sharing is available to chat contacts</string>
+    <string name="copy_phone">Copy phone number</string>
+    <string name="phone_copied">Phone number copied</string>
+    <string name="action_message">Message</string>
+    <string name="action_search">Search</string>
+    <string name="groups_in_common">Groups in common</string>
+    <string name="no_common_groups">No groups in common yet</string>
+    <string name="failed_load_common_groups">Couldn’t load common groups</string>
+    <string name="contact_load_failed">Couldn’t load contact details</string>
+    <string name="chat_management">Chat settings</string>
+    <string name="mute_notifications">Mute notifications</string>
+    <string name="mute_dialog_title">Mute notifications for this chat</string>
+    <string name="mute_off">Off</string>
+    <string name="mute_eight_hours">8 hours</string>
+    <string name="mute_seven_days">7 days</string>
+    <string name="mute_always">Until I turn it back on</string>
+    <string name="muted_state_on">Muted</string>
+    <string name="muted_state_off">Not muted</string>
+    <string name="notifications_muted">Notifications muted</string>
+    <string name="notifications_unmuted">Notifications unmuted</string>
+    <string name="search_in_chat">Search in chat</string>
+    <string name="search_in_chat_title">Search messages</string>
+    <string name="search_messages_hint">Search this conversation</string>
+    <string name="no_message_results">No matching messages</string>
+    <string name="search_recent_limit">Searching the most recent %1$d messages</string>
 </resources>

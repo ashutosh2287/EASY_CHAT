@@ -180,17 +180,18 @@
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>
     </style>
-    <style name="ShapeAppearance.EasyChat.Indicator" parent="ShapeAppearance.Material3.SmallComponent">
+    <!-- Fully rounded pill around the selected navigation icon. -->
+    <style name="ShapeAppearance.EasyChat.NavIndicator" parent="ShapeAppearance.Material3.SmallComponent">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">2dp</item>
+        <item name="cornerSize">16dp</item>
     </style>
 
-    <!-- Compact bottom navigation: a short accent line, not a large pill. -->
+    <!-- Soft accent tint, 56x32dp pill; the icon and label use on-container colors. -->
     <style name="Widget.EasyChat.BottomNavigation.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:width">24dp</item>
-        <item name="android:height">3dp</item>
-        <item name="color">?attr/colorPrimary</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.EasyChat.Indicator</item>
+        <item name="android:width">@dimen/bottom_nav_active_indicator_width</item>
+        <item name="android:height">@dimen/bottom_nav_active_indicator_height</item>
+        <item name="color">?attr/colorSecondaryContainer</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.EasyChat.NavIndicator</item>
     </style>
 
     <!-- Typography uses theme attributes so every accent inherits correctly. -->
@@ -250,6 +251,9 @@
     <style name="TextAppearance.EasyChat.BottomNav" parent="TextAppearance.Material3.LabelMedium">
         <item name="android:textSize">12sp</item>
         <item name="fontFamily">sans-serif</item>
+    </style>
+    <style name="TextAppearance.EasyChat.BottomNav.Active" parent="TextAppearance.EasyChat.BottomNav">
+        <item name="fontFamily">sans-serif-medium</item>
     </style>
 
     <!-- Shared component styles -->

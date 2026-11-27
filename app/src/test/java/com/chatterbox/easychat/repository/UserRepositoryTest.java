@@ -83,8 +83,8 @@ public class UserRepositoryTest {
                 new Date(System.currentTimeMillis() - 6 * 60 * 1000L)));
 
         String formatted = UserRepository.formatLastSeen(user);
-        assertTrue("Expected HH:mm, got: " + formatted,
-                formatted != null && formatted.matches("\\d{2}:\\d{2}"));
+        assertTrue("Expected 12-hour time, got: " + formatted,
+                formatted != null && formatted.matches("\\d{1,2}:\\d{2} [ap]m"));
     }
 
     @Test
@@ -111,5 +111,50 @@ public class UserRepositoryTest {
                 FirebaseFirestoreException.Code.PERMISSION_DENIED));
         assertTrue(description, description.contains("PERMISSION_DENIED"));
         assertTrue(description, description.contains("Missing or insufficient permissions."));
+    }
+
+    @Test
+    public void normalizeSearchTerm_trimsAndLowercases() {
+        assertEquals("ayush", UserRepository.normalizeSearchTerm("  Ayush  "));
+        assertEquals("", UserRepository.normalizeSearchTerm(null));
+        assertEquals("", UserRepository.normalizeSearchTerm("   "));
+    }
+
+    @Test
+    public void isValidSearchTerm_requiresThreeCharactersAfterTrimming() {
+        assertTrue(UserRepository.isValidSearchTerm("  Ayu  "));
+        assertTrue(!UserRepository.isValidSearchTerm("Ay"));
+        assertTrue(!UserRepository.isValidSearchTerm("   "));
+        assertTrue(!UserRepository.isValidSearchTerm(null));
+    }
+
+    @Test
+    public void searchEndTerm_appendsPrivateUseSentinel() {
+        assertEquals("ayu\uf8ff", UserRepository.searchEndTerm("ayu"));
+    }
+
+    @Test
+    public void buildSearchSpec_usesPrefixRangeOrderByAndLimit() {
+        UserRepository.SearchQuerySpec spec = UserRepository.buildSearchSpec("  AyUsH ");
+        assertEquals("usernameLower", spec.field);
+        assertEquals("ayush", spec.lowerBound);
+        assertEquals("ayush\uf8ff", spec.upperBound);
+        assertEquals(com.google.firebase.firestore.Query.Direction.ASCENDING, spec.direction);
+        assertEquals(20, spec.limit);
+    }
+
+    @Test
+    public void buildSearchSpec_emptyInputIsStillBounded() {
+        UserRepository.SearchQuerySpec spec = UserRepository.buildSearchSpec(null);
+        assertEquals("", spec.lowerBound);
+        assertEquals("\uf8ff", spec.upperBound);
+    }
+
+    @Test
+    public void matchesSearchPrefix_isCaseInsensitiveAndTrimmed() {
+        assertTrue(UserRepository.matchesSearchPrefix("  Divyansh  ", "div"));
+        assertTrue(UserRepository.matchesSearchPrefix("DIVYANSH", "div"));
+        assertTrue(!UserRepository.matchesSearchPrefix("Ayush", "div"));
+        assertTrue(!UserRepository.matchesSearchPrefix(null, "div"));
     }
 }

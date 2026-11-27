@@ -1,6 +1,7 @@
 const { test, before, after, beforeEach } = require("node:test");
+const assert = require("node:assert");
 const fs = require("node:fs");
-const { deleteField, serverTimestamp } = require("firebase/firestore");
+const { deleteField, serverTimestamp, writeBatch } = require("firebase/firestore");
 const {
   initializeTestEnvironment,
   assertSucceeds,
@@ -281,6 +282,41 @@ test("legacy user: batch moves phone private and updates username", async () => 
   }
 });
 
+test("phone: a 1-to-1 chat contact can read the exact private phone document", async () => {
+  const phoneDoc = `users/${ALICE}/private_data/phone`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(phoneDoc).set({ phone: "+911234567890" });
+  });
+
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertSucceeds(bob.doc(phoneDoc).get());
+});
+
+test("phone: a non-contact, anonymous caller, and list queries are denied", async () => {
+  const phoneDoc = `users/${ALICE}/private_data/phone`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(phoneDoc).set({ phone: "+911234567890" });
+  });
+
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  const anonymous = testEnv.unauthenticatedContext().firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+
+  await assertFails(mallory.doc(phoneDoc).get());
+  await assertFails(anonymous.doc(phoneDoc).get());
+  await assertFails(bob.collection(`users/${ALICE}/private_data`).get());
+});
+
+test("phone: owner still reads and writes only their own private phone", async () => {
+  const phoneDoc = `users/${ALICE}/private_data/phone`;
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+
+  await assertSucceeds(alice.doc(phoneDoc).set({ phone: "+911234567890" }));
+  await assertSucceeds(alice.doc(phoneDoc).get());
+  await assertFails(bob.doc(phoneDoc).set({ phone: "spoofed" }));
+});
+
 test("chatrooms: id must be the canonical sorted form", async () => {
   const alice = testEnv.authenticatedContext(ALICE).firestore();
   await assertSucceeds(
@@ -455,4 +491,365 @@ test("statuses: unauthenticated reads and writes fail", async () => {
   const anon = testEnv.unauthenticatedContext().firestore();
   await assertFails(anon.doc(STATUS_ALICE).get());
   await assertFails(anon.doc(STATUS_ALICE).set(statusData(ALICE)));
+});
+
+// ============================================================
+// Groups: separate collection; 1-to-1 behavior stays untouched
+// ============================================================
+const GROUP = "groups/g1";
+const GROUP_MESSAGE = `${GROUP}/messages/m1`;
+
+const groupData = (overrides = {}) => ({
+  name: "Weekend plan",
+  createdBy: ALICE,
+  createdAt: new Date(),
+  members: [ALICE, BOB],
+  admins: [ALICE],
+  lastMessage: "",
+  lastMessageSenderId: ALICE,
+  lastMessageSenderName: "alice",
+  lastMessageTimestamp: new Date(),
+  ...overrides,
+});
+
+const seedGroup = async (path, overrides = {}) => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(path).set(groupData(overrides));
+  });
+};
+
+const groupTextMessage = (senderId, overrides = {}) => ({
+  senderId,
+  senderName: senderId,
+  text: "hello group",
+  timestamp: serverTimestamp(),
+  type: "text",
+  ...overrides,
+});
+
+const groupSystemMessage = (senderId, systemEvent, targetUserId, overrides = {}) => ({
+  senderId,
+  senderName: senderId,
+  timestamp: serverTimestamp(),
+  type: "system",
+  systemEvent,
+  targetUserId,
+  ...overrides,
+});
+
+const seedGroupMessage = async (path, data) => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(path).set(data);
+  });
+};
+
+test("groups: creator can create with server timestamps and becomes admin", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const path = "groups/g2";
+  await assertSucceeds(alice.doc(path).set(groupData({
+    createdAt: serverTimestamp(),
+    lastMessageTimestamp: serverTimestamp(),
+  })));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const snapshot = await ctx.firestore().doc(path).get();
+    assert.deepEqual(snapshot.data().admins, [ALICE]);
+    assert.deepEqual(snapshot.data().members, [ALICE, BOB]);
+  });
+});
+
+test("groups: invalid create limits are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  const stamped = { createdAt: serverTimestamp(), lastMessageTimestamp: serverTimestamp() };
+
+  await assertFails(mallory.doc("groups/g_badcreator").set(groupData({
+    ...stamped,
+    createdBy: ALICE,
+    members: [ALICE, MALLORY],
+    admins: [ALICE],
+  })));
+  await assertFails(alice.doc("groups/g_creatornotadmin").set(groupData({
+    ...stamped,
+    admins: [BOB],
+  })));
+  await assertFails(alice.doc("groups/g_toofew").set(groupData({
+    ...stamped,
+    members: [ALICE],
+    admins: [ALICE],
+  })));
+  await assertFails(alice.doc("groups/g_longname").set(groupData({
+    ...stamped,
+    name: "x".repeat(41),
+  })));
+});
+
+test("groups: member reads group and messages; non-member denied", async () => {
+  await seedGroup(GROUP);
+  await seedGroupMessage(GROUP_MESSAGE, groupTextMessage(ALICE));
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+
+  await assertSucceeds(alice.doc(GROUP).get());
+  await assertSucceeds(bob.doc(GROUP_MESSAGE).get());
+  await assertFails(mallory.doc(GROUP).get());
+  await assertFails(mallory.doc(GROUP_MESSAGE).get());
+});
+
+test("groups message: spoofed senderId denied", async () => {
+  await seedGroup(GROUP);
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertFails(bob.doc(`${GROUP}/messages/spoof`).set(groupTextMessage(ALICE)));
+});
+
+test("groups message: non-member create denied", async () => {
+  await seedGroup(GROUP);
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc(`${GROUP}/messages/intruder`).set(groupTextMessage(MALLORY)));
+});
+
+test("groups message: member can send text with server timestamp; messages are immutable", async () => {
+  await seedGroup(GROUP);
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const path = `${GROUP}/messages/m2`;
+
+  await assertSucceeds(alice.doc(path).set(groupTextMessage(ALICE)));
+  await assertFails(alice.doc(path).set({ text: "edited" }, { merge: true }));
+  await assertFails(alice.doc(path).delete());
+});
+
+test("groups message: only valid system events are accepted", async () => {
+  await seedGroup(GROUP);
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+
+  await assertSucceeds(alice.doc(`${GROUP}/messages/sys_ok`)
+    .set(groupSystemMessage(ALICE, "created", BOB)));
+  await assertFails(alice.doc(`${GROUP}/messages/sys_bad_event`)
+    .set(groupSystemMessage(ALICE, "unknown", BOB)));
+  await assertFails(alice.doc(`${GROUP}/messages/sys_free_text`)
+    .set(groupSystemMessage(ALICE, "added", BOB, { text: "free text" })));
+});
+
+test("groups: admin can add/remove members and edit the name", async () => {
+  await seedGroup(GROUP);
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+
+  await assertSucceeds(alice.doc(GROUP).update({
+    name: "Renamed group",
+    members: [ALICE, BOB, MALLORY],
+  }));
+  await assertSucceeds(alice.doc(GROUP).update({
+    members: [ALICE, MALLORY],
+  }));
+});
+
+test("groups: normal member cannot edit members, admins or name", async () => {
+  await seedGroup(GROUP);
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+
+  await assertFails(bob.doc(GROUP).update({ name: "hijacked" }));
+  await assertFails(bob.doc(GROUP).update({ members: [ALICE, BOB, MALLORY] }));
+  await assertFails(bob.doc(GROUP).update({ admins: [ALICE, BOB] }));
+});
+
+test("groups: member can leave and admins stay valid", async () => {
+  await seedGroup(GROUP, { members: [ALICE, BOB, MALLORY] });
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+
+  await assertSucceeds(bob.doc(GROUP).update({
+    members: [ALICE, MALLORY],
+    admins: [ALICE],
+  }));
+});
+
+test("groups: last admin cannot leave without promoting another member", async () => {
+  await seedGroup(GROUP);
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+
+  await assertFails(alice.doc(GROUP).update({ members: [BOB], admins: [] }));
+  await assertSucceeds(alice.doc(GROUP).update({ members: [BOB], admins: [BOB] }));
+});
+
+test("groups: removed member loses access immediately", async () => {
+  await seedGroup(GROUP, { members: [ALICE, BOB, MALLORY] });
+  await seedGroupMessage(GROUP_MESSAGE, groupTextMessage(ALICE));
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+
+  await assertSucceeds(alice.doc(GROUP).update({ members: [ALICE, BOB] }));
+  await assertFails(mallory.doc(GROUP).get());
+  await assertFails(mallory.doc(GROUP_MESSAGE).get());
+});
+
+test("groups: last-message refresh requires caller as sender", async () => {
+  await seedGroup(GROUP);
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+
+  await assertSucceeds(alice.doc(GROUP).update({
+    lastMessage: "new last",
+    lastMessageSenderId: ALICE,
+    lastMessageSenderName: "alice",
+    lastMessageTimestamp: serverTimestamp(),
+  }));
+  await assertFails(bob.doc(GROUP).update({
+    lastMessage: "spoofed last",
+    lastMessageSenderId: ALICE,
+    lastMessageSenderName: "alice",
+    lastMessageTimestamp: serverTimestamp(),
+  }));
+});
+
+// Batch shapes used by GroupRepository: every group write and its message
+// must be accepted atomically under the same rules.
+test("groups: create + created system message commit in one batch", async () => {
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  const path = "groups/g_batch_create";
+  const batch = writeBatch(firestore);
+
+  batch.set(firestore.doc(path), groupData({
+    createdAt: serverTimestamp(),
+    lastMessageTimestamp: serverTimestamp(),
+  }));
+  batch.set(firestore.doc(`${path}/messages/sys1`),
+    groupSystemMessage(ALICE, "created", ALICE));
+
+  await assertSucceeds(batch.commit());
+});
+
+// Exact keys/values produced by GroupModel.toGroupCreateMap() and
+// GroupModel.toSystemMessageMap() for the reported "Testing" case (creator plus
+// three selected members). The committed production baseline rules
+// (HEAD:app/firestore.rules) reject this with PERMISSION_DENIED because they
+// have no `match /groups` block; the local rules below accept it.
+const EXACT_MEMBERS = [ALICE, BOB, MALLORY, "dave"];
+
+const exactGroupPayload = (overrides = {}) => ({
+  name: "Testing",
+  createdBy: ALICE,
+  createdAt: serverTimestamp(),
+  members: EXACT_MEMBERS,
+  admins: [ALICE],
+  lastMessage: "",
+  lastMessageSenderId: ALICE,
+  lastMessageSenderName: "alice",
+  lastMessageTimestamp: serverTimestamp(),
+  ...overrides,
+});
+
+const exactCreatedMessage = (overrides = {}) => ({
+  senderId: ALICE,
+  senderName: "alice",
+  timestamp: serverTimestamp(),
+  type: "system",
+  systemEvent: "created",
+  targetUserId: ALICE,
+  ...overrides,
+});
+
+const exactCreateBatch = (firestore, path, groupOverrides = {}, messageOverrides = {}) => {
+  const batch = writeBatch(firestore);
+  batch.set(firestore.doc(path), exactGroupPayload(groupOverrides));
+  batch.set(firestore.doc(`${path}/messages/m_created`), exactCreatedMessage(messageOverrides));
+  return batch;
+};
+
+test("groups: exact GroupRepository.createGroup payload commits in one batch", async () => {
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  await assertSucceeds(exactCreateBatch(firestore, "groups/g_exact_repository_payload")
+    .commit());
+});
+
+test("groups: exact payload fails when createdBy is not auth.uid", async () => {
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(exactCreateBatch(firestore, "groups/g_exact_bad_creator", {
+    createdBy: BOB,
+  }).commit());
+});
+
+test("groups: exact payload fails when creator is not an admin", async () => {
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(exactCreateBatch(firestore, "groups/g_exact_bad_admin", {
+    admins: [BOB],
+  }).commit());
+});
+
+test("groups: exact payload fails when the first message spoofs senderId", async () => {
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(exactCreateBatch(firestore, "groups/g_exact_spoofed_sender", {},
+    { senderId: BOB }).commit());
+});
+
+test("groups: exact payload fails over the 50-member limit", async () => {
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  const tooMany = [ALICE, ...Array.from({ length: 50 }, (_, index) => `u${index}`)];
+  await assertFails(exactCreateBatch(firestore, "groups/g_exact_too_many", {
+    members: tooMany,
+  }).commit());
+});
+
+test("groups: text message + last-message refresh commit in one batch", async () => {
+  await seedGroup(GROUP);
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  const batch = writeBatch(firestore);
+
+  batch.set(firestore.doc(`${GROUP}/messages/b1`),
+    groupTextMessage(ALICE, { text: "batched hello" }));
+  batch.update(firestore.doc(GROUP), {
+    lastMessage: "batched hello",
+    lastMessageSenderId: ALICE,
+    lastMessageSenderName: "alice",
+    lastMessageTimestamp: serverTimestamp(),
+  });
+
+  await assertSucceeds(batch.commit());
+});
+
+test("groups: admin add member + system message commit in one batch", async () => {
+  await seedGroup(GROUP);
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  const batch = writeBatch(firestore);
+
+  batch.update(firestore.doc(GROUP), { members: [ALICE, BOB, MALLORY] });
+  batch.set(firestore.doc(`${GROUP}/messages/a1`),
+    groupSystemMessage(ALICE, "added", MALLORY));
+
+  await assertSucceeds(batch.commit());
+});
+
+test("groups: admin remove member + system message commit in one batch", async () => {
+  await seedGroup(GROUP, { members: [ALICE, BOB, MALLORY] });
+  const firestore = testEnv.authenticatedContext(ALICE).firestore();
+  const batch = writeBatch(firestore);
+
+  batch.update(firestore.doc(GROUP), { members: [ALICE, BOB] });
+  batch.set(firestore.doc(`${GROUP}/messages/r1`),
+    groupSystemMessage(ALICE, "removed", MALLORY));
+
+  await assertSucceeds(batch.commit());
+});
+
+test("groups: member leave + system message commit in one batch", async () => {
+  await seedGroup(GROUP, { members: [ALICE, BOB, MALLORY] });
+  const firestore = testEnv.authenticatedContext(BOB).firestore();
+  const batch = writeBatch(firestore);
+
+  batch.update(firestore.doc(GROUP), { members: [ALICE, MALLORY], admins: [ALICE] });
+  batch.set(firestore.doc(`${GROUP}/messages/l1`),
+    groupSystemMessage(BOB, "left", BOB));
+
+  await assertSucceeds(batch.commit());
+});
+
+test("groups: 1-to-1 rules remain unchanged", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+
+  await assertSucceeds(alice.doc(CHATROOM).get());
+  await assertSucceeds(alice.doc(`${CHATROOM}/chats/m2`).set({
+    message: "still works",
+    senderId: ALICE,
+    timestamp: serverTimestamp(),
+  }));
+  await assertFails(mallory.doc(CHATROOM).get());
 });

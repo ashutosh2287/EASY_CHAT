@@ -25,7 +25,7 @@ import com.chatterbox.easychat.model.StatusItem;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.StatusRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.chatterbox.easychat.utils.FirebaseUtil;
+import com.chatterbox.easychat.utils.TimeFormatUtils;
 import com.google.android.material.button.MaterialButton;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.QuerySnapshot;
@@ -209,7 +209,7 @@ public class StatusViewerActivity extends BaseActivity {
         StatusItem item = statuses.get(currentIndex);
         applyThemeToken(item.getBackgroundToken());
         statusText.setText(item.getText());
-        timeText.setText(FirebaseUtil.timestampToString(item.getCreatedAt()));
+        timeText.setText(TimeFormatUtils.formatTime(item.getCreatedAt()));
         counterText.setText(getString(R.string.status_of, currentIndex + 1, statuses.size()));
         updateProgress();
         startProgress();

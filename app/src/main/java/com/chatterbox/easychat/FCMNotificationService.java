@@ -11,6 +11,7 @@ import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
 
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.utils.ChatNotificationPrefs;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
@@ -80,6 +81,10 @@ public class FCMNotificationService extends FirebaseMessagingService {
     }
 
     void sendNotification(String title, String body, String userId) {
+        if (userId != null && ChatNotificationPrefs.isMuted(this, userId)) {
+            Log.i(TAG, "Notification suppressed because this conversation is muted");
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             android.app.NotificationManager notificationManagerFw = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (notificationManagerFw != null && !notificationManagerFw.areNotificationsEnabled()) {

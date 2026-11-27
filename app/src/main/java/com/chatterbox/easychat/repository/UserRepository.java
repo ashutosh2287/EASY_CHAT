@@ -14,19 +14,23 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.Query;
-import com.google.firebase.firestore.WriteBatch;
 import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.WriteBatch;
 import com.chatterbox.easychat.model.UserModel;
+import com.chatterbox.easychat.utils.TimeFormatUtils;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 public class UserRepository {
 
     private static final String TAG = "UserRepository";
+    public static final int SEARCH_MIN_LENGTH = 3;
+    public static final int SEARCH_LIMIT = 20;
     private final FirebaseFirestore db;
 
     public UserRepository() {
@@ -57,12 +61,154 @@ public class UserRepository {
         return db.collection("users");
     }
 
-    public Query searchUsers(String username) {
-        String searchTerm = normalizeUsername(username);
-        String endTerm = searchTerm + "\uf8ff";
+    /** Pure input normalization shared by search and stored key writes. */
+    static String normalizeSearchTerm(String raw) {
+        String normalized = normalizeUsername(raw);
+        return normalized == null ? "" : normalized;
+    }
+
+    public static boolean isValidSearchTerm(String raw) {
+        return normalizeSearchTerm(raw).length() >= SEARCH_MIN_LENGTH;
+    }
+
+    /** Inclusive prefix bound. \uf8ff is the highest common private-use character. */
+    static String searchEndTerm(String normalizedTerm) {
+        return normalizedTerm + "\uf8ff";
+    }
+
+    /** Testable description of the Firestore query without needing a live Firestore. */
+    static final class SearchQuerySpec {
+        final String field;
+        final String lowerBound;
+        final String upperBound;
+        final Query.Direction direction;
+        final int limit;
+
+        SearchQuerySpec(String field, String lowerBound, String upperBound,
+                        Query.Direction direction, int limit) {
+            this.field = field;
+            this.lowerBound = lowerBound;
+            this.upperBound = upperBound;
+            this.direction = direction;
+            this.limit = limit;
+        }
+    }
+
+    static SearchQuerySpec buildSearchSpec(String rawUsername) {
+        String term = normalizeSearchTerm(rawUsername);
+        return new SearchQuerySpec("usernameLower", term, searchEndTerm(term),
+                Query.Direction.ASCENDING, SEARCH_LIMIT);
+    }
+
+    /**
+     * Case-insensitive prefix query. Uses only usernameLower and the document ID, so
+     * no composite index is needed. Callers filter out the signed-in user themselves.
+     */
+    public Query buildSearchQuery(String rawUsername) {
+        SearchQuerySpec spec = buildSearchSpec(rawUsername);
         return getAllUsers()
-                .whereGreaterThanOrEqualTo("usernameLower", searchTerm)
-                .whereLessThan("usernameLower", endTerm);
+                .whereGreaterThanOrEqualTo(spec.field, spec.lowerBound)
+                .whereLessThanOrEqualTo(spec.field, spec.upperBound)
+                .orderBy(spec.field, spec.direction)
+                .limit(spec.limit);
+    }
+
+    /** Search results are returned without exposing raw document snapshots to the UI. */
+    public interface SearchCallback {
+        void onSuccess(List<UserModel> users);
+        void onFailure(Exception error);
+    }
+
+    /** Pure prefix check used by the legacy fallback filter. */
+    static boolean matchesSearchPrefix(String username, String normalizedTerm) {
+        return normalizeSearchTerm(username).startsWith(normalizedTerm);
+    }
+
+    /**
+     * Case-insensitive prefix search with a read-only fallback for legacy accounts
+     * that have no `usernameLower` field. The fallback only reads public user docs
+     * already allowed by the current rules; it writes nothing and loosens no rules.
+     * Logs only query length and result counts, never typed names or user data.
+     */
+    public void searchUsers(String rawUsername, SearchCallback callback) {
+        int queryLength = rawUsername == null ? 0 : rawUsername.trim().length();
+        String term = normalizeSearchTerm(rawUsername);
+        String myUid = getCurrentUserId();
+        Log.d(TAG, "search started length=" + queryLength);
+
+        buildSearchQuery(rawUsername).get().addOnCompleteListener(task -> {
+            if (!task.isSuccessful()) {
+                logSearchFailure(queryLength, task.getException());
+                if (callback != null) {
+                    callback.onFailure(task.getException());
+                }
+                return;
+            }
+            List<UserModel> indexed = toResults(task.getResult(), null, myUid);
+            if (!indexed.isEmpty()) {
+                Log.d(TAG, "search success length=" + queryLength + " count=" + indexed.size()
+                        + " source=index");
+                if (callback != null) {
+                    callback.onSuccess(indexed);
+                }
+                return;
+            }
+
+            // Legacy docs are invisible to the indexed query; scan public docs once.
+            Log.d(TAG, "index empty, fallback scan length=" + queryLength);
+            getAllUsers().get().addOnCompleteListener(fallback -> {
+                if (!fallback.isSuccessful()) {
+                    logSearchFailure(queryLength, fallback.getException());
+                    if (callback != null) {
+                        callback.onFailure(fallback.getException());
+                    }
+                    return;
+                }
+                List<UserModel> results = toResults(fallback.getResult(), term, myUid);
+                Log.d(TAG, "search success length=" + queryLength + " count=" + results.size()
+                        + " source=fallback");
+                if (callback != null) {
+                    callback.onSuccess(results);
+                }
+            });
+        });
+    }
+
+    private void logSearchFailure(int queryLength, Exception error) {
+        String code = error instanceof FirebaseFirestoreException
+                ? ((FirebaseFirestoreException) error).getCode().name() : "NONE";
+        String type = error == null ? "null" : error.getClass().getSimpleName();
+        String message = error == null ? "null" : error.getMessage();
+        Log.e(TAG, "search failed length=" + queryLength + " type=" + type
+                + " code=" + code + " message=" + message);
+    }
+
+    /**
+     * Maps a snapshot to at most SEARCH_LIMIT users, excludes my own account, and
+     * optionally applies a client-side prefix filter for the legacy fallback.
+     */
+    static List<UserModel> toResults(QuerySnapshot snapshot, String fallbackTerm, String myUid) {
+        List<UserModel> results = new ArrayList<>();
+        if (snapshot == null) {
+            return results;
+        }
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            UserModel user = document.toObject(UserModel.class);
+            if (user == null || user.getUserId() == null) {
+                continue;
+            }
+            if (myUid != null && Objects.equals(myUid, user.getUserId())) {
+                continue;
+            }
+            if (fallbackTerm != null && !matchesSearchPrefix(user.getUsername(), fallbackTerm)) {
+                continue;
+            }
+            results.add(user);
+            if (results.size() >= SEARCH_LIMIT) {
+                break;
+            }
+        }
+        return results;
     }
 
     public void getUser(String userId, OnCompleteListener<DocumentSnapshot> callback) {
@@ -183,7 +329,7 @@ public class UserRepository {
         }
     }
 
-    /** Formats a user's last-seen as "Online" (recent) or "Last seen HH:mm". */
+    /** Formats a user's last-seen as "Online" (recent) or the shared 12-hour clock label. */
     public static String formatLastSeen(UserModel user) {
         if (user == null || user.getLastSeenTimestamp() == null) {
             return null;
@@ -193,8 +339,7 @@ public class UserRepository {
         if (now - lastSeen < 5 * 60 * 1000) {
             return "Online";
         }
-        SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", Locale.getDefault());
-        return sdf.format(new Date(lastSeen));
+        return TimeFormatUtils.formatTime(user.getLastSeenTimestamp());
     }
 
     public void createUser(String userId, String phone, String username, OnCompleteListener<Void> callback) {
@@ -225,11 +370,28 @@ public class UserRepository {
     }
 
     /**
-     * Case-insensitive search key. Locale.ROOT keeps normalization deterministic
-     * across devices regardless of the user's locale.
+     * Reads another user's phone only through the exact private document path.
+     * Firestore rules allow this single-document get only when the caller shares
+     * a 1-to-1 chatroom with that user; list queries on private_data are denied.
+     */
+    public void getContactPhone(String currentUserId, String otherUserId,
+                                OnCompleteListener<DocumentSnapshot> callback) {
+        if (currentUserId == null || currentUserId.isEmpty()
+                || otherUserId == null || otherUserId.isEmpty()) {
+            callback.onComplete(Tasks.forException(
+                    new IllegalArgumentException("Both user ids are required")));
+            return;
+        }
+        getUserReference(otherUserId).collection("private_data").document("phone")
+                .get().addOnCompleteListener(callback);
+    }
+
+    /**
+     * Case-insensitive, trimmed search key. Locale.ROOT keeps normalization
+     * deterministic across devices regardless of the user's locale.
      */
     static String normalizeUsername(String username) {
-        return username == null ? null : username.toLowerCase(Locale.ROOT);
+        return username == null ? null : username.trim().toLowerCase(Locale.ROOT);
     }
 
     /**

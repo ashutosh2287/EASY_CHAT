@@ -49,10 +49,22 @@ public class ChatroomRepository {
         return db.collection("chatrooms");
     }
 
+    /**
+     * Resolves the room for two participants inside one transaction, then creates
+     * the canonical document only if no canonical/legacy room exists. The given
+     * model is updated with the resolved document id so listeners, messages and
+     * read receipts all use the same room.
+     */
     public void createChatroomSafely(ChatroomModel model, OnCompleteListener<DocumentSnapshot> callback) {
         validateChatroomModel(model);
-        DocumentReference ref = getChatroomReference(model.getChatroomId());
         List<String> userIds = validatedUserIds(model.getUserIds());
+        final String canonicalId = ChatroomIdGenerator.getChatroomId(userIds.get(0), userIds.get(1));
+        DocumentReference canonicalRef = getChatroomReference(canonicalId);
+        // The only legacy id accepted by the existing chatroom rules is the
+        // reversed participant permutation. Both documents are read in the same
+        // transaction so a concurrent first open cannot create two rooms.
+        DocumentReference legacyRef = getChatroomReference(
+                userIds.get(1) + "_" + userIds.get(0));
 
         boolean hasFullMetadata = model.hasOtherUserMetadata(userIds.get(0))
                 && model.hasOtherUserMetadata(userIds.get(1));
@@ -61,10 +73,22 @@ public class ChatroomRepository {
 
         db.runTransaction((Transaction.Function<DocumentSnapshot>) transaction -> {
             try {
-                DocumentSnapshot snapshot = transaction.get(ref);
-                if (!snapshot.exists()) {
+                DocumentSnapshot canonicalSnapshot = transaction.get(canonicalRef);
+                DocumentSnapshot legacySnapshot = !legacyRef.getId().equals(canonicalId)
+                        ? transaction.get(legacyRef) : null;
+
+                List<ChatroomResolver.Room> legacyRooms = new ArrayList<>();
+                if (legacySnapshot != null && legacySnapshot.exists()) {
+                    legacyRooms.add(roomFrom(legacySnapshot));
+                }
+                ChatroomResolver.Room canonicalRoom = canonicalSnapshot.exists()
+                        ? roomFrom(canonicalSnapshot) : null;
+                ChatroomResolver.Resolution resolution = ChatroomResolver.resolve(
+                        canonicalId, userIds, canonicalRoom, legacyRooms);
+
+                if (resolution.shouldCreateCanonical()) {
                     ChatroomModel initialized = new ChatroomModel();
-                    initialized.setChatroomId(model.getChatroomId());
+                    initialized.setChatroomId(canonicalId);
                     initialized.setUserIds(userIds);
                     initialized.setLastMessage("");
                     initialized.setLastMessageSenderId("");
@@ -84,25 +108,40 @@ public class ChatroomRepository {
                     data.put("lastMessageTimestamp", FieldValue.serverTimestamp());
                     data.put("otherUserNames", initialized.getOtherUserNames());
                     data.put("otherUserProfilePics", initialized.getOtherUserProfilePics());
-                    transaction.set(ref, data);
+                    transaction.set(canonicalRef, data);
                     return null;
                 }
 
-                if (hasFullMetadata) {
+                if (hasFullMetadata && ChatroomIdGenerator.isValidIdForParticipants(
+                        resolution.getResolvedId(), userIds.get(0), userIds.get(1))) {
                     Map<String, Object> updates = new HashMap<>();
                     updates.put("otherUserNames", otherUserNames);
                     updates.put("otherUserProfilePics", otherUserProfilePics);
-                    transaction.update(ref, updates);
-                } else {
-                    // Skip metadata population for existing chatrooms to avoid reading other users' documents
-                    // which is blocked by security rules. UI will fetch on demand via bindWithFetch.
+                    transaction.update(getChatroomReference(resolution.getResolvedId()), updates);
                 }
-                return snapshot;
+                // Do not populate metadata for an existing room: reading the other
+                // user document can be denied by rules. The UI fetches on demand.
+                return canonicalId.equals(resolution.getResolvedId())
+                        ? canonicalSnapshot : legacySnapshot;
             } catch (FirebaseFirestoreException e) {
                 throw new IllegalStateException(e);
             }
-        }).addOnCompleteListener(callback)
-                .addOnFailureListener(e -> Log.e(TAG, "Chatroom creation failed", e));
+        }).addOnCompleteListener(task -> {
+            if (task.isSuccessful()) {
+                DocumentSnapshot snapshot = task.getResult();
+                model.setChatroomId(snapshot != null && snapshot.exists()
+                        ? snapshot.getId() : canonicalId);
+            }
+            if (callback != null) {
+                callback.onComplete(task);
+            }
+        }).addOnFailureListener(e -> Log.e(TAG, "Chatroom resolution failed", e));
+    }
+
+    private static ChatroomResolver.Room roomFrom(DocumentSnapshot snapshot) {
+        ChatroomModel model = ChatroomModel.from(snapshot);
+        return new ChatroomResolver.Room(snapshot.getId(), model.getUserIds(),
+                model.getLastMessage(), model.getLastMessageTimestamp());
     }
 
     public void updateChatroomAfterMessage(ChatroomModel model, String message, String senderId,

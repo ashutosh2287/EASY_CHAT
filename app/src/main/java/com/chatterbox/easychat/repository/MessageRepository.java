@@ -3,6 +3,7 @@ package com.chatterbox.easychat.repository;
 import android.util.Log;
 
 import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.firestore.CollectionReference;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -58,6 +59,15 @@ public class MessageRepository {
     public ListenerRegistration observeMessages(String chatroomId,
                                                 EventListener<QuerySnapshot> listener) {
         return getMessagesOrderedByTimestamp(chatroomId).addSnapshotListener(listener);
+    }
+
+    /**
+     * One-shot bounded read for in-chat search. Firestore cannot do a contains()
+     * query, so the caller filters this recent page client-side instead of
+     * keeping a second live listener or scanning an unbounded collection.
+     */
+    public Task<QuerySnapshot> searchMessages(String chatroomId) {
+        return getMessagesOrderedByTimestamp(chatroomId).get();
     }
 
     public void sendMessage(String chatroomId, ChatMessageModel message,

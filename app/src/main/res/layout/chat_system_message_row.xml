@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/spacing_4"
+    android:paddingTop="@dimen/spacing_1"
+    android:paddingEnd="@dimen/spacing_4"
+    android:paddingBottom="@dimen/spacing_1">
+
+    <TextView
+        android:id="@+id/system_message_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/chat_date_chip_bg"
+        android:gravity="center"
+        android:maxWidth="@dimen/chat_bubble_max_width"
+        android:paddingStart="@dimen/spacing_3"
+        android:paddingTop="@dimen/spacing_1"
+        android:paddingEnd="@dimen/spacing_3"
+        android:paddingBottom="@dimen/spacing_1"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        tools:text="Alice added Bob" />
+
+</FrameLayout>

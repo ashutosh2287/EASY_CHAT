@@ -37,6 +37,21 @@
             android:name=".SearchUserActivity"
             android:exported="false" />
         <activity
+            android:name=".NewGroupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".GroupInfoActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ContactInfoActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SearchInChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".LoginUsernameActivity"
             android:exported="false" />
         <activity

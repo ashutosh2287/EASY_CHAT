@@ -1,66 +1,123 @@
 # EasyChat
 
-A real-time 1-on-1 messaging Android application built with Java, Firebase Authentication, Cloud Firestore, and Firebase Cloud Messaging.
+EasyChat is an Android messaging app built with **Java**, **Android Views**, and **Firebase**. It supports phone OTP sign-in, 1-to-1 messaging, group messaging, contact details with privacy-scoped phone display, 24-hour text statuses, in-chat search, local notification mute, theming, and Firestore/Storage security rules with automated tests.
 
 ---
 
 ## Table of Contents
 
 - [Overview](#overview)
-- [Features](#features)
+- [Current Features](#current-features)
 - [Tech Stack](#tech-stack)
 - [App Architecture](#app-architecture)
 - [Project Structure](#project-structure)
+- [Core Flows](#core-flows)
 - [Authentication Flow](#authentication-flow)
-- [Data Models](#data-models)
-- [Firebase Collections](#firebase-collections)
 - [Screens & Navigation](#screens--navigation)
-- [Key Utilities](#key-utilities)
+- [Data Models](#data-models)
+- [Firebase Collections & Security](#firebase-collections--security)
+- [Repositories](#repositories)
 - [Adapters](#adapters)
+- [Utilities](#utilities)
 - [Build Configuration](#build-configuration)
 - [Setup Instructions](#setup-instructions)
+- [Testing](#testing)
+- [Maintenance Scripts](#maintenance-scripts)
+- [Known Limitations & Deferred Work](#known-limitations--deferred-work)
+- [Developer](#developer)
+- [License](#license)
 
 ---
 
 ## Overview
 
-EasyChat is a mobile chat application that enables users to authenticate via phone number (OTP), set a username, search for other users, and exchange real-time messages. It uses Firebase as its backend for authentication, database storage, file storage, and push notifications.
+| Item | Value |
+|------|-------|
+| Package / application ID | `com.chatterbox.easychat` |
+| Language | Java 11 source/target |
+| UI | Android Views, Material 3, RecyclerView, XML layouts |
+| Min SDK | 26 |
+| Target / compile SDK | 35 |
+| Version | `1.0` (`versionCode 1`) |
+| Backend | Firebase Authentication, Cloud Firestore, Firebase Storage, Firebase Cloud Messaging, App Check |
+| Gradle / AGP | Gradle `9.9.2`, Android Gradle Plugin `9.4.1` |
+| Architecture | Layered MVC/MVVM-style hybrid; repositories + models + pure utilities; no Compose, no Kotlin, no Room |
 
-- **Package:** `com.chatterbox.easychat`
-- **Application ID:** `com.chatterbox.easychat`
-- **Min SDK:** 26
-- **Target SDK:** 35
-- **Compile SDK:** 35
-- **Language:** Java
-- **Version:** 1.0
+The app uses Firestore listeners for live chat/group data and `SharedPreferences` for local-only settings such as theme, accent, mute state, and the one-time notification permission request flag.
 
 ---
 
-## Features
+## Current Features
 
-### Core Features
+### Authentication & profile
 
 | Feature | Description |
 |---------|-------------|
-| **Phone OTP Authentication** | Users log in with their phone number using Firebase Phone Authentication. OTP is sent via SMS with a 60-second resend timer. |
-| **Username Registration** | After OTP verification, users set a username (min 3 characters) stored in Firestore. |
-| **1-on-1 Real-time Chat** | Users can send and receive messages in real-time via Cloud Firestore. Messages are sorted by timestamp and paginated (50 per page, older messages load on scroll). |
-| **Automatic Chatroom Creation** | Chatrooms are auto-created on first message using a deterministic ID (`userId1_userId2`, lexicographically sorted). |
-| **Recent Chats List** | Displays all chatrooms the user participates in, sorted by last message timestamp (descending), with unread badges and online/last-seen status. |
-| **User Search** | Case-insensitive prefix search by username using a normalized `usernameLower` field (`whereGreaterThanOrEqualTo` / `whereLessThan` with `\uf8ff`). |
-| **Profile Management** | Users can update their username and upload a profile picture stored in Firebase Storage. Phone numbers are private (owner-only subcollection). |
-| **Profile Picture Preview** | Full-screen profile picture viewer accessible from chat and search screens. |
-| **Typing Indicators** | Shows "X is typing…" while the other participant is composing; entries expire after 5 seconds. |
-| **Read Receipts & Unread Badges** | "Seen" appears on your newest message once the other user reads it; the recent-chats list shows unread counts. |
-| **Online / Last Seen** | `lastSeenTimestamp` is refreshed while the app is active and displayed as "Online" (within 5 minutes) or a clock time. |
-| **Message Actions** | Long-press a message to copy it; your own messages can be edited or deleted. Edited messages show an "edited" label. |
-| **Chat Deletion** | Long-press a conversation in the recent-chats list to delete it (and its message history) for both participants. |
-| **Theme & Accents** | Profile tab selects system/light/dark and one of six accents (Indigo, Violet, Azure, Teal, Rose, Forest); choices persist and are applied before the splash screen draws. |
-| **24-hour Text Statuses** | Compact status tray with chat-contacts-only visibility, text-only posts (≤500 chars), 24-hour expiry, full-screen viewer, viewed markers, own-status deletion, and reply-in-chat prefill. |
-| **Firebase App Check** | Debug provider in debug builds, Play Integrity in release builds (initialized in `EasyChatApplication`). |
-| **Security Rules** | `app/firestore.rules` and `app/storage.rules` enforce ownership, participant checks, message validation, and sender-only edits/deletes. |
-| **FCM Token Registration** | Firebase Cloud Messaging token is saved to the user's Firestore document on login. Incoming messages are displayed by `FCMNotificationService`; sending pushes requires a server component (see Known Limitations). |
-| **Logout** | Signs out from Firebase Auth and navigates back to the splash screen. |
+| Phone OTP sign-in | `LoginPhoneNumberActivity` + `LoginOtpActivity` use Firebase Phone Authentication with a 60-second resend timer. `LoginOtpViewModel` holds OTP state. |
+| E.164 normalization | `PhoneNumberUtil.normalizeToE164(...)` normalizes the entered phone number before auth. |
+| Username setup | `LoginUsernameActivity` enforces a minimum of 3 characters. |
+| Username search | `SearchUserActivity` performs debounced, case-insensitive prefix search on `usernameLower` (`SEARCH_MIN_LENGTH = 3`, `SEARCH_LIMIT = 20`) with a read-only fallback scan for legacy accounts that lack `usernameLower`. |
+| Profile editing | `ProfileFragment` updates the username and uploads a profile picture to Firebase Storage. |
+| Profile picture viewer | `ProfilePicViewActivity` shows a full-screen image. |
+| Online / last seen | `lastSeenTimestamp` is refreshed while the app is active and formatted by `UserRepository.formatLastSeen(...)`. |
+| Logout | Signs out of Firebase Auth and returns to `SplashActivity`. |
+
+### 1-to-1 messaging
+
+| Feature | Description |
+|---------|-------------|
+| Real-time messages | Firestore listener through `MessageRepository.observeMessages(...)`; 50-message pages (`PAGE_SIZE = 50`) load older messages on scroll. |
+| Deterministic chatrooms | `ChatroomIdGenerator` builds canonical IDs as sorted `uid1_uid2`; `ChatroomResolver` also understands legacy reversed IDs and prefers the room that actually holds messages. |
+| Safe chatroom creation | `ChatroomRepository.createChatroomSafely(...)` uses a transaction to avoid duplicate rooms when both users open a chat at the same time. |
+| Send / copy / edit / delete | Long-press actions in `ChatRecyclerAdapter`; edits add `editedAt`, deletes leave a placeholder document. |
+| Read receipts | `lastRead` and `unreadCounts` are maintained per participant. |
+| Typing indicator | Dynamic `typing.<uid>` data is observed and expires after 5 seconds. |
+| Status reply prefill | Opening a chat from a status passes `EXTRA_STATUS_REPLY`. |
+| Search in chat | `SearchInChatActivity` debounces input by 250 ms, searches a bounded recent page, filters client-side (Firestore has no `contains()` query), and returns `EXTRA_MESSAGE_ID` so `ChatActivity` scrolls to the result. |
+| Contact info | Tapping the 1:1 toolbar avatar/name opens `ContactInfoActivity`. Group headers still open `GroupInfoActivity`. |
+
+### Groups
+
+| Feature | Description |
+|---------|-------------|
+| Group creation | `NewGroupActivity` validates a 1–40 character name and 2–50 members, then writes `groups/{groupId}` plus an initial `created` system message. |
+| Group messaging | `ChatActivity` has a group mode backed by `GroupRepository` and `GroupMessageModel`; supports text and system rows with sender names and paging. |
+| Group info | `GroupInfoActivity` shows/updates members, supports adding members, admin removal, rename, and leave flow. |
+| System events | `created`, `added`, `removed`, and `left` events are rendered by `GroupSystemMessageText`. |
+| Common groups | `ContactInfoActivity` loads groups the current user is in and filters by the other user's membership using `GroupModel.isMember(...)`. Tapping a row opens the existing group conversation. |
+| Unified Chats list | `ChatFragment` merges 1:1 chatrooms and groups into `ChatListEntry` rows via `ChatListMerger`, sorted client-side by last-message time. |
+| Group photo field | `photoUrl` is modeled and allowed by rules; the current creation UI focuses on name and member selection. |
+
+### Contact information & privacy
+
+| Feature | Description |
+|---------|-------------|
+| Phone display | `UserRepository.getContactPhone(...)` performs a narrow exact `get` on `users/{otherUid}/private_data/phone`. List queries are denied by rules. |
+| Visibility rule | Phone is readable by the owner or by a user sharing an existing **1-to-1** chatroom. Group membership alone does not grant phone access. |
+| Copy phone | `ContactInfoActivity` copies the formatted number to the clipboard. |
+| Graceful fallback | Missing/unavailable phone shows `Not available`; no public/unrestricted phone field is written. |
+| Local mute | `MuteDurations` offers Off, 8 hours, 7 days, and Always. `ChatNotificationPrefs` stores `muted_until_<senderUserId>` locally; `FCMNotificationService` suppresses notification display for muted senders. |
+
+### Statuses
+
+| Feature | Description |
+|---------|-------------|
+| Text-only statuses | `StatusComposerDialog` posts up to 500 characters to `statuses/{ownerId}/items/{statusId}`. |
+| 24-hour lifetime | `expiresAt` is exactly 24 hours after `createdAt`. |
+| Contact-only visibility | Reads are scoped to contacts resolved from existing chatrooms; rules enforce the same restriction. |
+| Viewer | `StatusViewerActivity` has 5-second auto-advance, tap/swipe navigation, progress UI, viewed markers, own-status deletion, and reply-in-chat prefill. |
+| Theme tokens | Backgrounds use `surface`, `primaryContainer`, or `secondaryContainer` tokens, not stored hex colors. |
+
+### UI, notifications & integrity
+
+| Feature | Description |
+|---------|-------------|
+| Bottom navigation | `MainActivity` hosts Chat and Profile tabs; icons are vertically centered, equal-sized, and keep purple selected/unselected colors in a 64dp bar. |
+| Theme & accents | `ThemeManager` persists `system` / `light` / `dark` and six accents: Indigo, Violet, Azure, Teal, Rose, Forest. `BaseActivity` applies them before `super.onCreate()` to avoid a flash. |
+| Material 3 + edge-to-edge | `Theme.Material3.DayNight.NoActionBar`, insets handling, RTL support, dark theme, rounded avatars/cards, and purple/lavender accents. |
+| FCM receive & deep link | Channel `easychat_chat_channel`; notification tap opens `SplashActivity` with `userId`, then routes to the matching chat. New tokens update `users/{uid}.fcmToken`. |
+| App Check | Debug builds use the debug provider; release builds use Play Integrity. Initialized in `EasyChatApplication`. |
+| Notification permission | One-time `POST_NOTIFICATIONS` request tracked in `easychat_prefs`. |
 
 ---
 
@@ -68,392 +125,506 @@ EasyChat is a mobile chat application that enables users to authenticate via pho
 
 | Layer | Technology |
 |-------|-----------|
-| **Language** | Java 11 |
-| **UI Framework** | Android Views (Activities, Fragments, RecyclerView) |
-| **Design System** | Material Design 3 (Theme.Material3.DayNight.NoActionBar) |
-| **Authentication** | Firebase Authentication (Phone Number OTP) |
-| **Database** | Cloud Firestore |
-| **File Storage** | Firebase Storage |
-| **Push Notifications** | Firebase Cloud Messaging (receiving only; sending requires a backend) |
-| **Image Loading** | Glide 4.16.0 |
-| **UI Binding** | FirebaseUI-Firestore (recent chats + search), plain RecyclerView for paginated messages |
-| **Country Picker** | CountryCodePicker 2.7.3 |
-| **App Integrity** | Firebase App Check (debug provider / Play Integrity) |
+| Language | Java 11 |
+| UI | Android Views, XML layouts, Material 3, RecyclerView |
+| Navigation | Intents + `BottomNavigationView`; no Navigation Component |
+| Local state | `SharedPreferences`, `LiveData` in ViewModels |
+| Auth | Firebase Authentication (Phone OTP) |
+| Database | Cloud Firestore with live listeners and cursor pagination |
+| Storage | Firebase Storage for profile pictures |
+| Push | Firebase Cloud Messaging (receive/display only) |
+| Integrity | Firebase App Check (debug provider / Play Integrity) |
+| Image loading | Glide `4.16.0` |
+| Country picker | CountryCodePicker `2.7.3` |
+| Testing | JUnit 4, Robolectric, AndroidX test/Espresso, `@firebase/rules-unit-testing` |
 
-### Dependencies (from `app/build.gradle.kts`)
+### Main dependencies
 
-```kotlin
-// Firebase (BOM 34.19.0)
-firebase-firestore (26.6.0)
-firebase-messaging
-firebase-ui-firestore (9.1.1)
-firebase-auth (24.2.0)
-firebase-storage (22.0.2)
-firebase-appcheck + appcheck-debug / appcheck-playintegrity
+From `app/build.gradle.kts` and `gradle/libs.versions.toml`:
 
-// AndroidX / Material
-appcompat, material, activity, constraintlayout
+```text
+Firebase BOM 34.19.0
+  firebase-firestore 26.6.0
+  firebase-auth 24.2.0
+  firebase-storage 22.0.2
+  firebase-messaging 25.1.3
+  firebase-ui-firestore 9.1.1
+  firebase-appcheck 18.0.1 (+ debug / playintegrity variants)
 
-// Other
-ccp (CountryCodePicker), glide + annotation processor
+AndroidX / Material
+  appcompat 1.8.0
+  material 1.14.0
+  activity 1.10.0
+  constraintlayout 2.2.2
+
+Other
+  ccp 2.7.3
+  glide 4.16.0 (+ compiler 4.15.1)
+  integrity 1.6.0
+
+Test
+  junit 4.13.2
+  robolectric 4.17
+  arch-core-testing 2.2.0
+  espresso-core 3.7.0
 ```
 
 ---
 
 ## App Architecture
 
-### Architecture Pattern: Layered MVC/MVVM Hybrid
-
-EasyChat follows a layered architecture with clear separation of concerns:
-
+```text
+┌────────────────────────────────────────────────────────────┐
+│ UI Layer                                                   │
+│ Activities, Fragments, BottomSheetDialog, XML layouts      │
+│ Splash / Login / Main / Chat / ContactInfo / Groups /      │
+│ Search / Status / ProfilePic viewer                        │
+├────────────────────────────────────────────────────────────┤
+│ ViewModel Layer (partial)                                  │
+│ ChatViewModel, LoginOtpViewModel (LiveData + state)         │
+├────────────────────────────────────────────────────────────┤
+│ Adapter Layer                                              │
+│ Plain RecyclerView adapters; one legacy FirebaseUI adapter │
+├────────────────────────────────────────────────────────────┤
+│ Repository Layer                                           │
+│ Auth / User / Chatroom / Message / Group / Status + pure   │
+│ ChatroomResolver                                           │
+├────────────────────────────────────────────────────────────┤
+│ Model & Utility Layer                                      │
+│ POJOs, DisplayMessage, ChatListEntry, ID generator,         │
+│ formatters, merge logic, mute prefs                        │
+├────────────────────────────────────────────────────────────┤
+│ Firebase Backend                                           │
+│ Auth, Firestore, Storage, FCM, App Check                   │
+└────────────────────────────────────────────────────────────┘
 ```
-┌─────────────────────────────────────────────────────┐
-│                    UI Layer                          │
-│  (Activities, Fragments, Layouts, XML)              │
-├─────────────────────────────────────────────────────┤
-│                   Adapter Layer                      │
-│  (FirestoreUI + paginated RecyclerView adapters)     │
-├─────────────────────────────────────────────────────┤
-│                 Repository Layer                     │
-│  (Auth, User, Chatroom, Message repositories)        │
-├─────────────────────────────────────────────────────┤
-│                    Model Layer                       │
-│  (POJOs: UserModel, ChatroomModel, ChatMessageModel)│
-├─────────────────────────────────────────────────────┤
-│                   Utility Layer                      │
-│  (FirebaseUtil, AndroidUtil, PhoneNumberUtil)        │
-├─────────────────────────────────────────────────────┤
-│                   Firebase Backend                   │
-│  (Auth, Firestore, Storage, FCM, App Check)          │
-└─────────────────────────────────────────────────────┘
-```
 
-### Layer Descriptions
+**Design notes**
 
-#### 1. UI Layer (Activities & Fragments)
-Each screen is an Activity or Fragment that handles user interaction, view binding, and navigation:
-
-| Component | Type | Responsibility |
-|-----------|------|----------------|
-| `SplashActivity` | Activity | Entry point; checks auth state and routes to login or main screen |
-| `LoginPhoneNumberActivity` | Activity | Phone number input with country code picker |
-| `LoginOtpActivity` | Activity | OTP entry, verification, resend timer |
-| `LoginUsernameActivity` | Activity | Username creation/edit |
-| `MainActivity` | Activity | Host with BottomNavigationView (Chat + Profile tabs) |
-| `ChatFragment` | Fragment | Displays recent chats RecyclerView |
-| `ProfileFragment` | Fragment | Profile details, edit, image upload, logout |
-| `ChatActivity` | Activity | 1-on-1 messaging screen |
-| `SearchUserActivity` | Activity | User search with RecyclerView |
-| `ProfilePicViewActivity` | Activity | Full-screen profile image viewer |
-
-#### 2. Adapter Layer
-Firestore-powered RecyclerView adapters for real-time UI updates:
-
-| Adapter | Extends | Binds |
-|---------|---------|-------|
-| `RecentChatRecyclerAdapter` | `FirestoreRecyclerAdapter<ChatroomModel, ...>` | Chatroom list with other user's info loaded on-the-fly |
-| `ChatRecyclerAdapter` | `FirestoreRecyclerAdapter<ChatMessageModel, ...>` | Individual messages with sender/receiver layout toggle |
-| `SearchUserRecyclerAdapter` | `FirestoreRecyclerAdapter<UserModel, ...>` | Search results with click-to-chat behavior |
-
-#### 3. Repository Layer
-All Firestore/Auth access is wrapped in repositories so UI code stays thin:
-
-| Repository | Responsibility |
-|------------|----------------|
-| `AuthRepository` | Current user ID, sign-out |
-| `UserRepository` | User CRUD, prefix search, `usernameLower` backfill, last-seen, owner-only phone |
-| `ChatroomRepository` | Chatroom creation/validation, last-message metadata, typing, read receipts, unread counts, deletion |
-| `MessageRepository` | Paginated message queries, send, edit, delete |
-
-#### 4. Model Layer (POJOs)
-Plain Java objects mapped to Firestore documents:
-
-- `UserModel` — maps to `users/{userId}` document
-- `ChatroomModel` — maps to `chatrooms/{chatroomId}` document
-- `ChatMessageModel` — maps to `chatrooms/{chatroomId}/chats/{messageId}` subcollection
-
-#### 5. Utility Layer (Static Helpers)
-Centralized access to Android/Firebase helpers:
-
-- `FirebaseUtil` — timestamp formatting, profile-picture storage refs, chatroom participant lookup
-- `AndroidUtil` — context helpers (toast, intent serialization/deserialization of UserModel)
-- `PhoneNumberUtil` — E.164 normalization/validation
+- UI classes stay thin where possible: they call repositories and render through adapters.
+- Most list data comes from Firestore listeners; the chats list merges two Firestore queries client-side to avoid a new composite index.
+- Pure logic (`ChatroomResolver`, `ChatListMerger`, ID generation, formatters) is Firebase-free and JVM-testable.
+- Theme, accent, mute, and the notification-permission flag are local-only `SharedPreferences` state.
+- FCM display can be muted locally, but message delivery is still server-side.
 
 ---
 
 ## Project Structure
 
-```
+```text
 EasyChat/
-├── build.gradle.kts                    # Root build config (plugin management)
-├── settings.gradle.kts                 # Project settings (repos, modules)
-├── gradle/libs.versions.toml           # Version catalog
-├── firebase.json                       # Emulator + rules deployment config
-├── tests/                              # Node rules-unit tests (Firestore emulator)
 ├── app/
-│   ├── build.gradle.kts                # App-level build config & dependencies
-│   ├── firestore.rules                 # Firestore security rules
-│   ├── storage.rules                   # Storage security rules
+│   ├── build.gradle.kts                 # App plugin, SDKs, dependencies
+│   ├── google-services.json             # Firebase Android config
+│   ├── firestore.rules                  # Firestore security rules
+│   ├── storage.rules                    # Storage security rules
+│   ├── proguard-rules.pro
 │   └── src/
 │       ├── main/
-│       │   ├── AndroidManifest.xml
+│       │   ├── AndroidManifest.xml      # Activities + FCMNotificationService
 │       │   ├── java/com/chatterbox/easychat/
-│       │   │   ├── EasyChatApplication.java   # App Check initialization
+│       │   │   ├── EasyChatApplication.java
+│       │   │   ├── BaseActivity.java
+│       │   │   ├── ThemeManager.java
+│       │   │   ├── ChatroomIdGenerator.java
 │       │   │   ├── SplashActivity.java
 │       │   │   ├── LoginPhoneNumberActivity.java
 │       │   │   ├── LoginOtpActivity.java
+│       │   │   ├── LoginOtpViewModel.java
 │       │   │   ├── LoginUsernameActivity.java
 │       │   │   ├── MainActivity.java
-│       │   │   ├── ChatActivity.java
 │       │   │   ├── ChatFragment.java
 │       │   │   ├── ProfileFragment.java
+│       │   │   ├── ChatActivity.java
+│       │   │   ├── ChatViewModel.java
+│       │   │   ├── ContactInfoActivity.java
+│       │   │   ├── NewGroupActivity.java
+│       │   │   ├── GroupInfoActivity.java
 │       │   │   ├── SearchUserActivity.java
+│       │   │   ├── SearchInChatActivity.java
+│       │   │   ├── StatusComposerDialog.java
+│       │   │   ├── StatusViewerActivity.java
 │       │   │   ├── ProfilePicViewActivity.java
 │       │   │   ├── FCMNotificationService.java
-│       │   │   ├── model/                # UserModel, ChatroomModel, ChatMessageModel
-│       │   │   ├── adapter/              # RecentChat, Chat, SearchUser adapters
-│       │   │   ├── repository/           # Auth, User, Chatroom, Message repositories
-│       │   │   └── utils/                # FirebaseUtil, AndroidUtil, PhoneNumberUtil
-│       │   └── res/                      # layouts, themes, drawables, menus
-│       └── test/                         # JVM unit tests (81 tests)
-└── .gitignore, .idea/ etc.
+│       │   │   ├── adapter/              # 9 RecyclerView adapters
+│       │   │   ├── model/                # 8 models/view models
+│       │   │   ├── repository/           # 7 repositories/resolvers
+│       │   │   └── utils/                # 10 helpers
+│       │   └── res/                      # layouts, drawables, values, menus
+│       ├── debug/java/.../AppCheckInitializer.java     # Debug provider
+│       ├── release/java/.../AppCheckInitializer.java   # Play Integrity
+│       ├── test/java/...                 # 173 JVM unit tests
+│       └── androidTest/java/...          # 1 instrumented smoke test
+├── tests/
+│   ├── firestore.rules.test.js          # 78 rules tests
+│   └── user-search.test.js              # 9 search tests
+├── scripts/
+│   ├── backfill_username_lower.js       # One-time usernameLower backfill
+│   ├── merge_duplicate_chatrooms.js     # One-time duplicate-room cleanup
+│   ├── README-backfill.md
+│   └── README-duplicate-chatrooms.md
+├── firebase.json                        # Rules paths + Firestore emulator
+├── .firebaserc                          # Default Firebase project
+├── package.json / package-lock.json     # Node rules-test harness
+├── gradle/libs.versions.toml            # Version catalog
+├── build.gradle.kts / settings.gradle.kts
+├── gradlew / gradlew.bat
+└── README.md
+```
+
+---
+
+## Core Flows
+
+### Send a 1-to-1 message
+
+```text
+ChatActivity
+  → MessageRepository.sendMessageWithServerTimestamp(...)
+  → chatrooms/{id}/chats/{messageId}
+  → ChatroomRepository.updateChatroomAfterMessage(...)
+  → live listener updates ChatRecyclerAdapter
+  → remote FCM send requires a backend sender (not implemented client-side)
+```
+
+### Open a group conversation
+
+```text
+ChatFragment merged row (GroupModel)
+  → ChatActivity with EXTRA_GROUP_ID / EXTRA_GROUP_NAME
+  → GroupRepository.observeMessages(...)
+  → ChatRecyclerAdapter renders text + system rows
+```
+
+### Open contact information
+
+```text
+ChatActivity 1:1 toolbar avatar/name
+  → ContactInfoActivity(EXTRA_USER_ID, EXTRA_USERNAME, EXTRA_CHATROOM_ID)
+  → UserRepository.getContactPhone(...)
+  → GroupRepository.getGroupsForUser(...) filtered by GroupModel.isMember(otherUid)
+  → CommonGroupsAdapter
+```
+
+### Search inside a chat
+
+```text
+ChatActivity 1:1 toolbar search icon
+  → SearchInChatActivity
+  → MessageRepository.searchMessages(chatroomId)  // most recent PAGE_SIZE only
+  → client-side text filter
+  → result tap returns EXTRA_MESSAGE_ID
+  → ChatActivity scrolls via ChatRecyclerAdapter.adapterPositionForDocumentId(...)
+```
+
+### Post a status
+
+```text
+StatusComposerDialog
+  → StatusRepository.createStatus(...)
+  → statuses/{ownerId}/items/{statusId}
+  → StatusAdapter on Chats tab
+  → StatusViewerActivity (auto-advance, viewed marker, delete own, reply prefill)
 ```
 
 ---
 
 ## Authentication Flow
 
-```
-┌──────────────┐     ┌──────────────────┐     ┌─────────────────┐
-│ SplashActivity│────>│  is logged in?    │────>│  MainActivity   │
-│  (entry)     │     │  YES → main      │     │  (Chat/Profile) │
-└──────────────┘     │  NO → login      │     └─────────────────┘
-                     └──────┬───────────┘
-                            │ NO
-                            ▼
-                  ┌──────────────────────┐
-                  │ LoginPhoneNumberActivity│
-                  │  Enter phone number    │
-                  └──────────┬───────────┘
-                             │
-                             ▼
-                  ┌──────────────────────┐
-                  │ LoginOtpActivity     │
-                  │  Enter OTP (60s      │
-                  │  resend timer)       │
-                  └──────────┬───────────┘
-                             │ Success
-                             ▼
-                  ┌──────────────────────┐
-                  │ LoginUsernameActivity│
-                  │  Set username (min 3)│
-                  └──────────┬───────────┘
-                             │ Saved
-                             ▼
-                     ┌──────────────┐
-                     │ MainActivity │
-                     └──────────────┘
+```text
+SplashActivity
+├── logged in ──> MainActivity
+└── not logged in
+    └── LoginPhoneNumberActivity
+        └── LoginOtpActivity (60s resend timer)
+            └── LoginUsernameActivity (min 3 chars)
+                └── MainActivity
 ```
 
-### Deep Link from Notification
-If the app is opened via a notification (intent extra `userId` present):
+**Notification deep link**
+
+```text
+FCM tap → SplashActivity(extra "userId")
+        → fetch UserModel
+        → MainActivity
+        → ChatActivity (AndroidUtil.passUserModelAsIntent)
 ```
-SplashActivity → fetch UserModel → MainActivity → ChatActivity (direct to that user)
-```
-
----
-
-## Data Models
-
-### `UserModel` (`users/{userId}`)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `username` | String | Display name (min 3 chars) |
-| `usernameLower` | String | Lowercased username used for case-insensitive prefix search |
-| `createdTimestamp` | Timestamp | Account creation time |
-| `lastSeenTimestamp` | Timestamp | Last activity time (online/last-seen status) |
-| `userId` | String | Firebase Auth UID |
-| `fcmToken` | String | FCM device token (nullable) |
-| `profilePic` | String | Firebase Storage URL (nullable) |
-
-Phone number is **not** stored on the public user document. It lives at
-`users/{userId}/private_data/phone`, readable only by its owner.
-
-### `ChatroomModel` (`chatrooms/{chatroomId}`)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `chatroomId` | String | Deterministic ID: `userId1_userId2` |
-| `userIds` | List\<String\> | Array of two participant IDs |
-| `lastMessage` | String | Last sent message text |
-| `lastMessageSenderId` | String | ID of the user who sent the last message |
-| `lastMessageTimestamp` | Timestamp | Timestamp of last message |
-| `otherUserNames` | Map | Per-participant cached display names (`uid -> name`) |
-| `otherUserProfilePics` | Map | Per-participant cached profile pic URLs |
-| `unreadCounts` | Map | Per-participant unread counter (`uid -> count`) |
-| `lastRead` | Map | Per-participant read receipt timestamp (`uid -> Timestamp`) |
-| `typing` | Map | Per-participant typing timestamp (`uid -> Timestamp`) |
-
-### `ChatMessageModel` (`chatrooms/{chatroomId}/chats/{messageId}`)
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `message` | String | Message text (max 5000 chars server-side) |
-| `senderId` | String | ID of the sender |
-| `timestamp` | Timestamp | Message send time |
-| `editedAt` | Timestamp | Set when the sender edits the message (nullable) |
-
----
-
-## Firebase Collections
-
-```
-Firestore Root
-│
-├── users/                          ← Collection
-│   └── {userId}                    ← Document
-│       ├── username, usernameLower, createdTimestamp, lastSeenTimestamp,
-│       │   userId, fcmToken, profilePic
-│       └── private_data/phone      ← Owner-only subcollection (phone number)
-│
-├── chatrooms/                      ← Collection
-│   └── {chatroomId}                ← Document (userIds[], lastMessage*,
-│       │                             otherUserNames, unreadCounts, lastRead, typing)
-│       └── chats/                  ← Subcollection
-│           └── {messageId}         ← Document (message, senderId, timestamp, editedAt)
-```
-
-**Firebase Storage:**
-```
-profilePics/{userId}.jpg   ← Profile picture uploads (owner-write, authenticated read)
-```
-
-Security rules live in `app/firestore.rules` and `app/storage.rules` (referenced by
-`firebase.json`). Key guarantees:
-
-- Users are readable by any authenticated user (needed for search/chat), but only the
-  owner can write their document; phone data is owner-only.
-- Chatrooms can only be read/written/deleted by their two participants, and membership
-  cannot change after creation.
-- Messages require `senderId == auth.uid`, a timestamp, and ≤5000 characters; only the
-  original sender may edit (text only). Either participant may delete messages, which
-  supports deleting a whole conversation.
 
 ---
 
 ## Screens & Navigation
 
-### Navigation Map
-
-```
-SplashActivity (LAUNCHER)
+```text
+SplashActivity (LAUNCHER, exported)
 ├── [Logged In] → MainActivity
-│   ├── Bottom Nav: Chat Tab → ChatFragment
-│   │   └── Click chatroom → ChatActivity
-│   ├── Bottom Nav: Profile Tab → ProfileFragment
+│   ├── Bottom nav: Chats → ChatFragment
+│   │   ├── Status tray → StatusComposerDialog / StatusViewerActivity
+│   │   ├── 1:1 row → ChatActivity
+│   │   └── group row → ChatActivity (group mode)
+│   ├── Bottom nav: Profile → ProfileFragment
 │   │   ├── Update username
 │   │   ├── Upload profile picture
 │   │   └── Logout → SplashActivity
-│   └── Search Button → SearchUserActivity
-│       └── Click user → ChatActivity (chatroom auto-created)
+│   └── Search button → SearchUserActivity → ChatActivity
 │
-├── [Not Logged In] → LoginPhoneNumberActivity
-│   └── Submit phone → LoginOtpActivity
-│       └── Verify OTP → LoginUsernameActivity
-│           └── Set username → MainActivity
+├── [Not Logged In] → LoginPhoneNumberActivity → LoginOtpActivity
+│                     → LoginUsernameActivity → MainActivity
 │
-└── [Notification Deep Link] → SplashActivity → MainActivity → ChatActivity
+└── [FCM deep link] → SplashActivity → MainActivity → ChatActivity
 
 ChatActivity
-├── Toolbar: back button, other user's name & profile pic
-├── RecyclerView: message list (sender right, receiver left)
-└── Bottom: message input + send button
+├── Toolbar: back, name/avatar, contact info (1:1) or group info (group), search (1:1)
+├── Message list: text + date separators + system rows
+└── Composer: send, status-reply prefill
 
-ProfilePicViewActivity
-└── Full-screen image viewer (Glide load)
+ContactInfoActivity (1:1 only)
+├── Avatar + username
+├── Phone (when authorized) + copy action
+├── Common groups
+├── Message action
+├── Search-in-chat action
+└── Mute dialog (Off / 8h / 7d / Always)
+
+NewGroupActivity → GroupInfoActivity ↔ ChatActivity (group mode)
+StatusViewerActivity ↔ ChatActivity (reply prefill)
+ProfilePicViewActivity (full-screen image)
 ```
 
-### Activity Declaration Summary (AndroidManifest.xml)
+### Manifest components
 
-| Activity | Exported | Purpose |
-|----------|----------|---------|
-| `SplashActivity` | `true` | Launcher entry point |
-| `MainActivity` | `false` | Home screen with bottom nav |
-| `LoginPhoneNumberActivity` | `false` | Phone number input |
+| Component | Exported | Purpose |
+|-----------|----------|---------|
+| `SplashActivity` | `true` | Launcher and FCM deep-link entry |
+| `MainActivity` | `false` | Home with bottom navigation |
+| `LoginPhoneNumberActivity` | `false` | Phone input |
 | `LoginOtpActivity` | `false` | OTP verification |
 | `LoginUsernameActivity` | `false` | Username setup |
-| `ChatActivity` | `false` | Chat screen |
+| `ChatActivity` | `false` | 1:1 or group chat |
+| `ContactInfoActivity` | `false` | 1:1 contact details |
+| `NewGroupActivity` | `false` | Group creation |
+| `GroupInfoActivity` | `false` | Group details/members |
 | `SearchUserActivity` | `false` | User search |
-| `ProfilePicViewActivity` | `false` | Profile image full view |
+| `SearchInChatActivity` | `false` | In-chat message search |
+| `StatusViewerActivity` | `false` | Status viewer |
+| `ProfilePicViewActivity` | `false` | Full-screen avatar |
+| `FCMNotificationService` | `false` | FCM receive/display + token refresh |
 
-| Service | Exported | Purpose |
-|---------|----------|---------|
-| `FCMNotificationService` | `false` | Receives FCM messages and posts notifications (sending requires a backend) |
+### Intent extras
+
+| Extra | Used by | Meaning |
+|-------|---------|---------|
+| `EXTRA_CHATROOM_ID` | `ChatActivity`, `SearchInChatActivity`, `StatusViewerActivity` | 1:1 chatroom ID |
+| `EXTRA_GROUP_ID` / `EXTRA_GROUP_NAME` | `ChatActivity` | Group conversation identity |
+| `EXTRA_MESSAGE_ID` | `ChatActivity` | Search result to scroll to |
+| `EXTRA_STATUS_REPLY` | `ChatActivity` | Prefilled reply text from a status |
+| `EXTRA_USER_ID` / `EXTRA_USERNAME` | `ContactInfoActivity`, `SearchInChatActivity` | Other participant identity |
+| `EXTRA_MY_USER_ID` | `SearchInChatActivity` | Current user ID |
+| `EXTRA_LEFT_GROUP` / `EXTRA_UPDATED_NAME` | `GroupInfoActivity` | Leave/rename result flags |
+| `EXTRA_OWNER_ID` / `EXTRA_OWNER_NAME` / `EXTRA_OWNER_PIC` | `StatusViewerActivity` | Status owner identity |
+| `EXTRA_IS_MINE` / `EXTRA_START_INDEX` | `StatusViewerActivity` | Own-status flag and start position |
+| `"phone"` | Login flow | Phone number passed to OTP step |
+| `"userId"` | `SplashActivity` | FCM deep-link sender ID |
 
 ---
 
-## Key Utilities
+## Data Models
 
-### `FirebaseUtil.java`
+### `UserModel` — `users/{userId}`
 
-A small collection of pure helpers that don't belong in a repository:
+| Field | Type | Notes |
+|-------|------|-------|
+| `username` | String | Display name, min 3 chars |
+| `usernameLower` | String | Search index |
+| `userId` | String | Firebase Auth UID |
+| `fcmToken` | String? | Updated by `FCMNotificationService` |
+| `profilePic` | String? | Defaults to `profilePics/default_profile_pic.png` |
+| `createdTimestamp` | Timestamp | Account creation |
+| `lastSeenTimestamp` | Timestamp | Presence display |
+| `phone` | String? | Model field for compatibility; **public document writes of `phone` are forbidden by rules**. Authoritative phone data is in `private_data/phone`. |
 
-| Method | Returns | Description |
-|--------|---------|-------------|
-| `getOtherUserFromChatroom(userIds)` | DocumentReference | Gets the other participant's document from a two-user list |
-| `timestampToString(timestamp)` | String | Formats a Firestore `Timestamp` as `HH:mm` |
+### `ChatroomModel` — `chatrooms/{chatroomId}`
 
-Auth/user/chatroom operations live in `AuthRepository`, `UserRepository`,
-`ChatroomRepository`, and `MessageRepository`. Chatroom IDs come from
-`ChatroomIdGenerator.getChatroomId(id1, id2)` (lexicographically sorted).
+| Field | Type | Notes |
+|-------|------|-------|
+| `chatroomId` | String | Canonical sorted `uid1_uid2` |
+| `userIds` | List\<String\> | Exactly two participants |
+| `lastMessage` | String | Preview text |
+| `lastMessageSenderId` | String | Sender of last message |
+| `lastMessageTimestamp` | Timestamp | List ordering |
+| `otherUserNames` / `otherUserProfilePics` | Map | Per-participant cached display data |
+| `otherUserName` / `otherUserProfilePic` | String? | Legacy singular fields tolerated by parser |
+| `unreadCounts` | Map | `uid -> count` |
+| `lastRead` | Map | `uid -> Timestamp` |
 
-### `AndroidUtil.java`
+Typing is stored as dynamic `typing.<uid>` data by `ChatroomRepository`; it is not an explicit Java field.
 
-Android-specific helper methods:
+### `ChatMessageModel` — `chatrooms/{chatroomId}/chats/{messageId}`
 
-| Method | Description |
-|--------|-------------|
-| `showToast(context, message)` | Displays a long-duration Toast |
-| `passUserModelAsIntent(intent, model)` | Serializes UserModel fields into an Intent extras |
-| `getUserModelFromIntent(intent)` | Deserializes UserModel from Intent extras |
+| Field | Type | Notes |
+|-------|------|-------|
+| `documentId` | String | `@DocumentId` message ID |
+| `message` | String | Text, max 5000 |
+| `senderId` | String | Must equal `auth.uid` on create |
+| `timestamp` | Timestamp | Required |
+| `editedAt` | Timestamp? | Set when sender edits |
+
+### `GroupModel` — `groups/{groupId}`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `groupId` | String | `@DocumentId` |
+| `name` | String | 1–40 chars |
+| `photoUrl` | String? | Modeled/allowed; creation UI is name + members |
+| `createdBy` | String | Creator UID |
+| `createdAt` | Timestamp | Server timestamp |
+| `members` | List\<String\> | 2–50 UIDs |
+| `admins` | List\<String\> | Subset of `members` |
+| `lastMessage` / `lastMessageSenderId` / `lastMessageSenderName` | String | Group preview |
+| `lastMessageTimestamp` | Timestamp | List ordering |
+
+Constants: `MIN_MEMBERS = 2`, `MAX_MEMBERS = 50`, `MAX_NAME_LENGTH = 40`, `MAX_MESSAGE_LENGTH = 5000`.
+
+### `GroupMessageModel` — `groups/{groupId}/messages/{messageId}`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `messageId` | String | `@DocumentId` |
+| `senderId` / `senderName` | String | Author identity |
+| `text` | String | 1–5000 after trim for text messages |
+| `timestamp` | Timestamp | Required |
+| `type` | String | `text` or `system` |
+| `systemEvent` | String? | `created`, `added`, `removed`, `left` |
+| `targetUserId` | String? | Affected user for system events |
+
+Group messages are immutable in v1.
+
+### `StatusItem` — `statuses/{ownerId}/items/{statusId}`
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `statusId` | String | `@DocumentId` |
+| `ownerId` | String | Author UID |
+| `kind` | String | `text` |
+| `text` | String | Non-blank, max 500 |
+| `backgroundToken` | String | `surface`, `primaryContainer`, `secondaryContainer` |
+| `createdAt` / `expiresAt` | Timestamp | `expiresAt = createdAt + 24h` |
+
+Views are stored at `statuses/{ownerId}/items/{statusId}/views/{viewerId}` with `viewerId` and `seenAt`.
+
+### UI-only models
+
+| Class | Purpose |
+|-------|---------|
+| `ChatListEntry` | One merged Chats row; kind is `CHATROOM` or `GROUP`. |
+| `DisplayMessage` | Common interface for 1:1 and group messages used by `ChatRecyclerAdapter`. |
+
+---
+
+## Firebase Collections & Security
+
+```text
+Firestore
+├── users/{userId}
+│   ├── username, usernameLower, userId, fcmToken, profilePic,
+│   │   createdTimestamp, lastSeenTimestamp
+│   └── private_data/phone        # exact doc ID "phone", field "phone"
+│
+├── chatrooms/{chatroomId}
+│   ├── userIds[], lastMessage*, otherUserNames, otherUserProfilePics,
+│   │   unreadCounts, lastRead, typing.<uid>
+│   └── chats/{messageId}         # message, senderId, timestamp, editedAt
+│
+├── groups/{groupId}
+│   ├── name, photoUrl, createdBy, createdAt, members[], admins[],
+│   │   lastMessage*, lastMessageTimestamp
+│   └── messages/{messageId}      # text or system message
+│
+└── statuses/{ownerId}
+    └── items/{statusId}          # text status
+        └── views/{viewerId}      # viewed marker
+
+Firebase Storage
+├── profilePics/default_profile_pic.png   # public read, no write
+└── profilePics/{userId}.jpg              # authenticated read, owner write,
+                                          # < 5 MiB, contentType image/*
+```
+
+### Firestore rules summary (`app/firestore.rules`)
+
+| Area | Guarantee |
+|------|-----------|
+| Users | Any authenticated user may read; only the UID owner may create/update; writes are key-whitelisted so a public `phone` field cannot be reintroduced. No user delete. |
+| Private phone | Exact `get` allowed for owner or a user sharing a 1-to-1 chatroom (canonical and legacy IDs checked, membership verified). `list: if false`. Writes owner-only. Group membership does not grant access. |
+| Chatrooms | Read/delete only by participants. Create requires exactly two distinct participants, caller included, and canonical sorted ID. Update cannot change `userIds` (legacy reversed IDs tolerated). |
+| 1:1 messages | Parent membership required. Create requires `senderId == auth.uid`, non-null timestamp, string message ≤ 5000. Only the original sender may edit, and only `message` / `editedAt`. Either participant may delete. |
+| Groups | Read only for members. Create validates name 1–40, 2–50 members, creator admin/member, admins subset of members, timestamps, and last-message fields. Updates are limited to admin edit, member leave, or last-message refresh. Delete is false. |
+| Group messages | Members only. Strict text/system shapes, text ≤ 5000, immutable (no client edit/delete). |
+| Statuses | Owner or 1-to-1 chat contact may read; owner-only create/delete; strict key/type/token/24h expiry validation. Views are viewer-only writes and readable only by owner or that viewer. |
+
+### Storage rules summary (`app/storage.rules`)
+
+- Default avatar is public-read and immutable.
+- User avatars are authenticated-read; only the owner can write, with `< 5 MiB` and `image/*` content type.
+- All other paths are authenticated-read with no client writes.
+- Tokenized download URLs stored on user documents cannot be revoked by Storage rules alone.
+
+---
+
+## Repositories
+
+| Repository | Responsibility |
+|------------|----------------|
+| `AuthRepository` | Current UID, login state, sign-out, phone auth calls. |
+| `UserRepository` | User CRUD, username search with legacy fallback, last-seen formatting, FCM token updates, private phone lookup. |
+| `ChatroomRepository` | Transactional chatroom creation, canonical/legacy resolution, last-message metadata, typing, read receipts, deletion in 450-write batches. |
+| `ChatroomResolver` | Pure, Firebase-free choice of which 1:1 room is authoritative for opening and list merging. |
+| `MessageRepository` | 1:1 message paging, live listener, bounded search, send/edit/delete. |
+| `GroupRepository` | Groups and group messages, membership/admin changes, add/remove/leave, system messages, paging. |
+| `StatusRepository` | Text statuses, contact-scoped reads, viewed markers, own deletion. |
 
 ---
 
 ## Adapters
 
-### `RecentChatRecyclerAdapter`
-- **ViewType:** `ChatroomModel`
-- **Data Source:** Firestore query: `chatrooms` where `userIds` array contains current user, ordered by `lastMessageTimestamp` descending
-- **Behavior:** Binds cached `otherUserNames`/`otherUserProfilePics` when present, otherwise fetches the other user's document. Shows the last message with a "You :" prefix, an unread-count badge, and online/last-seen status. Click opens `ChatActivity`; long-press offers conversation deletion.
+| Adapter | Base | Data / behavior |
+|---------|------|-----------------|
+| `RecentChatsAdapter` | `RecyclerView.Adapter` | Effective merged Chats list; renders 1:1 and group rows plus last-seen text. |
+| `RecentChatRecyclerAdapter` | `FirestoreRecyclerAdapter` | Legacy FirebaseUI chats adapter; still contains unread-badge display logic. |
+| `ChatRecyclerAdapter` | `RecyclerView.Adapter` | 1:1/group messages, date headers, left/right bubbles, sender names, system rows, edited labels, `Seen`, and search-result position mapping. |
+| `ChatSearchAdapter` | `RecyclerView.Adapter` | In-chat search results. |
+| `SearchUserRecyclerAdapter` | `RecyclerView.Adapter` | User search results; marks self as `(Me)`. |
+| `CommonGroupsAdapter` | `RecyclerView.Adapter` | Contact's common groups. |
+| `GroupMembersAdapter` | `RecyclerView.Adapter` | Group member list and add/remove actions. |
+| `StatusAdapter` | `RecyclerView.Adapter` | Status tray on the Chats tab. |
 
-### `ChatRecyclerAdapter`
-- **ViewType:** `ChatMessageModel`
-- **Data Source:** Plain `RecyclerView.Adapter` fed by `MessageRepository` (50-message pages, newest first, reversed layout)
-- **Behavior:** Toggles left/right bubbles by sender, shows an "edited" label, and shows "Seen" on your newest message once the other participant's read receipt passes it. Long-press opens copy/edit/delete actions.
+---
 
-### `SearchUserRecyclerAdapter`
-- **ViewType:** `UserModel`
-- **Data Source:** Firestore query on `usernameLower` between `[searchTerm, searchTerm+\uf8ff]` (case-insensitive prefix search)
-- **Behavior:** Displays the user with a "(Me)" suffix for self. Click opens a chat with that user.
+## Utilities
+
+| Utility | Purpose |
+|---------|---------|
+| `AndroidUtil` | Toasts, intents, `UserModel` handoff between activities. |
+| `FirebaseUtil` | Firestore/Firebase helpers. |
+| `ChatroomIdGenerator` | Canonical sorted 1:1 IDs; legacy ID validation. |
+| `ChatListMerger` | Merge/deduplicate/sort chatroom and group rows. |
+| `ChatNotificationPrefs` | Local mute state keyed by sender UID. |
+| `MuteDurations` | Mute options: Off / 8h / 7d / Always. |
+| `PhoneFormatter` | Phone display formatting for contact info. |
+| `PhoneNumberUtil` | E.164 normalization/validation. |
+| `TimeFormatUtils` | Relative/last-seen formatting. |
+| `GroupSystemMessageText` | Human-readable group event text. |
 
 ---
 
 ## Build Configuration
 
-### Root `build.gradle.kts`
-```kotlin
-plugins {
-    alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.google.gms.google.services) apply false
-}
-```
+### Gradle
 
-### App `build.gradle.kts`
 ```kotlin
+// app/build.gradle.kts
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.google.gms.google-services)
+    alias(libs.plugins.google.gms.google.services)
 }
 
 android {
@@ -461,84 +632,134 @@ android {
     compileSdk = 35
     minSdk = 26
     targetSdk = 35
+    versionCode = 1
+    versionName = "1.0"
     // Java 11 source/target compatibility
 }
 ```
+
+App Check source sets:
+
+- `app/src/debug/java/.../AppCheckInitializer.java` → `DebugAppCheckProviderFactory`
+- `app/src/release/java/.../AppCheckInitializer.java` → `PlayIntegrityAppCheckProviderFactory`
 
 ---
 
 ## Setup Instructions
 
 ### Prerequisites
-- Android Studio (Hedgehog or later)
-- JDK 17 (Gradle runtime; app source/target compatibility is Java 11)
-- Node.js 18+ (for the Firestore rules tests)
-- A Firebase project with:
-  - **Firebase Authentication** → Phone authentication enabled
-  - **Cloud Firestore** database created
-  - **Firebase Storage** bucket created
-  - **Cloud Messaging** (default in Firebase project)
-  - **App Check** (register the app; debug builds use the debug provider)
 
-### Firebase Configuration Steps
-1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/)
-2. Register the Android app with package name `com.chatterbox.easychat`
-3. Download `google-services.json` and place it in the `app/` directory
-4. Enable **Phone Authentication** in Firebase Console → Authentication → Sign-in method
-5. Create a Cloud Firestore database and deploy the rules:
+- Android Studio compatible with AGP `9.4.1` / Gradle `9.9.2`
+- JDK 17 for Gradle (app source/target is Java 11)
+- Node.js **20+** (rules-test packages require it)
+- Firebase CLI for rules deployment/emulator
+- A Firebase project with:
+  - Phone Authentication enabled
+  - Cloud Firestore created
+  - Storage bucket created
+  - Cloud Messaging enabled
+  - App Check configured
+
+### Firebase setup
+
+1. Register the Android app with package `com.chatterbox.easychat`.
+2. Place `google-services.json` in `app/`.
+3. Enable **Authentication → Sign-in method → Phone**.
+4. Create Firestore and Storage.
+5. Deploy rules from the repo root:
+
    ```bash
    firebase deploy --only firestore:rules,storage
    ```
-6. For App Check debug builds, add the debug token printed in logcat to
-   Firebase Console → App Check → Apps → Manage debug tokens.
 
-### Local Build
+6. For App Check debug builds, add the debug token from logcat in **Firebase Console → App Check → Apps → Manage debug tokens**.
+
+> Production rules must be deployed after any rules change. Stale rules cause `PERMISSION_DENIED`, especially for group creation and private phone reads.
+
+### Build
+
 ```bash
-# Clone and open in Android Studio, or:
-cd EasyChat
+# Windows
+.\gradlew.bat assembleDebug
+
+# macOS / Linux
 ./gradlew assembleDebug
 ```
 
-### Tests
+Install the debug APK on a connected device:
+
 ```bash
-# JVM unit tests (no Firebase needed)
-./gradlew testDebugUnitTest
-
-# Firestore security-rules tests (needs the emulator)
-firebase emulators:start --only firestore
-npm test
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-
-### Security Rules
-`app/firestore.rules` and `app/storage.rules` are the deployed rules (`firebase.json`
-references them). They enforce:
-
-- owner-only writes for user documents; phone data in an owner-only subcollection
-- participant-only access to chatrooms and messages
-- `senderId == auth.uid`, non-null timestamps, and ≤5000-character messages
-- sender-only edits (text only); participants may delete messages when deleting a chat
 
 ---
 
-## Known Limitations
+## Testing
 
-- **Push delivery requires a backend.** The app registers FCM tokens and
-  `FCMNotificationService` displays notifications it receives, but Firebase
-  Messaging has no client-side API to send a message to another device. Sending
-  requires a Cloud Function (or Admin SDK) that watches new `chats` documents and
-  calls `admin.messaging().send(...)`.
-- **No media sharing.** Messages are text-only (images/videos/voice notes are not
-  supported yet).
-- **No group chats.** Chatrooms are strictly 1-on-1 (`userIds.size() == 2`).
-- **Unread counters are client-maintained.** They are incremented by the sender and
-  reset by the recipient, so a malicious client could desync its own badge. This is
-  acceptable for a consumer chat app but should move to a Cloud Function for strict
-  guarantees.
-- **Chat deletion reads all message IDs first** and removes them in 450-write batches
-  before deleting the chatroom. Very large conversations should use a recursive Cloud
-  Function instead.
-- **End-to-end testing requires a real phone number** (Firebase Phone Auth OTP).
-  Automated coverage is provided by 98 JVM unit tests and 60 Firestore rules tests.
+### JVM unit tests
+
+```bash
+.\gradlew.bat testDebugUnitTest
+```
+
+Current suite: **173 tests**, 0 failures (20 test classes). Coverage includes models, chatroom ID/resolution, chat list merging, group rules builders, phone formatting, mute durations, time formatting, user repository validation, and view models.
+
+### Firestore rules tests
+
+The Firestore emulator must be running first, and tests must run from the repo root because they read `app/firestore.rules` relative to the working directory.
+
+```bash
+firebase emulators:start --only firestore
+# in another terminal
+npm test
+```
+
+Current suite: **87 tests** (78 rules + 9 user-search). Coverage includes users, chatrooms, messages, 5000-char limits, public-phone rejection/legacy migration, private-phone contact access, canonical/legacy room IDs, statuses/views, groups/batch atomicity, and username prefix search.
+
+Only the Firestore emulator is configured in `firebase.json`; the UI is disabled and no Storage/Auth/Functions emulators are configured.
+
+### Instrumented test
+
+```bash
+.\gradlew.bat connectedAndroidTest
+```
+
+There is 1 instrumented smoke assertion (`ExampleInstrumentedTest`).
+
+### Not covered
+
+- Phone-auth end-to-end flows (require a real phone number/OTP).
+- Storage rules tests.
+- Full UI flow automation.
+
+---
+
+## Maintenance Scripts
+
+One-time admin utilities live in `scripts/` and default to **dry-run**. Use `--apply` only after backup and review.
+
+| Script | Purpose | Docs |
+|--------|---------|------|
+| `backfill_username_lower.js` | Backfill only `users/{uid}.usernameLower` for legacy accounts via Firestore REST `updateMask`. | `scripts/README-backfill.md` |
+| `merge_duplicate_chatrooms.js` | Merge duplicate 1:1 rooms by participant pair, preserving message IDs and fields, with signature verification before source deletion. | `scripts/README-duplicate-chatrooms.md` |
+
+Both support `--project`, `--service-account`, `--limit`, and local emulator flags; see their READMEs before running.
+
+---
+
+## Known Limitations & Deferred Work
+
+- **FCM sending is not implemented client-side.** The app registers tokens and displays notifications it receives; sending requires a Cloud Function or another trusted server sender.
+- **Mute is local-only.** It suppresses notification display on this device; it does not stop delivery or mute other devices.
+- **In-chat search is bounded.** It searches only the most recent `MessageRepository.PAGE_SIZE` (50) messages and filters client-side; it is not a full-history search.
+- **Phone display is intentionally narrow.** It requires an exact private document and an existing 1-to-1 chatroom; missing data shows `Not available`. Group membership does not grant phone access.
+- **Unread badge caveat.** Unread counts are tracked in chatroom data and shown by the legacy FirebaseUI adapter; the current merged `RecentChatsAdapter` path does not populate the badge.
+- **Statuses are text-only.** No image/video statuses.
+- **Chat messages are text-only.** No media, documents, or link previews in chat.
+- **Group messages are immutable.** No client edit/delete, and group deletion is disabled in v1.
+- **Not implemented:** voice/video calls, block/unblock, per-user clear chat, wallpaper, and media/links/documents browsing.
+- **Chat deletion is batched client-side.** It reads message IDs and deletes in batches of up to 450 writes; very large conversations should move to a recursive Cloud Function.
+- **Automated coverage is partial.** Phone OTP and full UI journeys need manual device testing.
 
 ---
 
@@ -548,6 +769,8 @@ Developed by Ashutosh Anand
 
 - LinkedIn: https://www.linkedin.com/in/ashutosh-anand-1651841b6/
 - GitHub: https://github.com/ashutosh2287
+
+---
 
 ## License
 

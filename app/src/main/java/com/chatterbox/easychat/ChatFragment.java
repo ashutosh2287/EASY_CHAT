@@ -17,21 +17,25 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.chatterbox.easychat.adapter.RecentChatRecyclerAdapter;
+import com.chatterbox.easychat.adapter.RecentChatsAdapter;
 import com.chatterbox.easychat.adapter.StatusAdapter;
+import com.chatterbox.easychat.model.ChatListEntry;
 import com.chatterbox.easychat.model.ChatroomModel;
+import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.StatusItem;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.ChatroomRepository;
+import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.StatusRepository;
 import com.chatterbox.easychat.repository.UserRepository;
-import com.firebase.ui.firestore.FirestoreRecyclerOptions;
+import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.ChatListMerger;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QuerySnapshot;
 
 import java.util.ArrayList;
@@ -45,17 +49,26 @@ public class ChatFragment extends Fragment {
 
     RecyclerView recyclerView;
     RecyclerView statusRecyclerView;
-    RecentChatRecyclerAdapter adapter;
+    RecentChatsAdapter adapter;
     StatusAdapter statusAdapter;
     ChatViewModel viewModel;
     View emptyState;
     FloatingActionButton searchFab;
     ProgressBar loadingProgress;
     ChatroomRepository chatroomRepository;
+    GroupRepository groupRepository;
     AuthRepository authRepository;
     StatusRepository statusRepository;
+    UserRepository userRepository;
     String myProfilePic;
     private boolean hasResumedOnce;
+
+    private ListenerRegistration chatroomsListener;
+    private ListenerRegistration groupsListener;
+    private final Map<String, ChatroomModel> chatroomsById = new HashMap<>();
+    private final Map<String, GroupModel> groupsById = new HashMap<>();
+    private boolean chatroomsLoaded;
+    private boolean groupsLoaded;
 
     public ChatFragment() {
     }
@@ -71,8 +84,10 @@ public class ChatFragment extends Fragment {
         searchFab.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), SearchUserActivity.class)));
         chatroomRepository = new ChatroomRepository();
+        groupRepository = new GroupRepository();
         authRepository = new AuthRepository();
         statusRepository = new StatusRepository();
+        userRepository = new UserRepository();
 
         statusRecyclerView = view.findViewById(R.id.status_recycler_view);
         statusAdapter = new StatusAdapter();
@@ -112,25 +127,158 @@ public class ChatFragment extends Fragment {
                     break;
             }
         });
-        loadChatrooms();
+        loadChats();
     }
 
-    void loadChatrooms() {
+    /** Chats = existing 1-to-1 rooms + groups whose members contain me, sorted client-side. */
+    void loadChats() {
         String currentUserId = authRepository.currentUserId();
         if (currentUserId == null) {
             viewModel.setState(ChatViewModel.ChatViewModelState.ERROR);
             return;
         }
-        Query query = chatroomRepository.getChatroomsByUser(currentUserId);
-        FirestoreRecyclerOptions<ChatroomModel> options = new FirestoreRecyclerOptions.Builder<ChatroomModel>()
-                .setQuery(query, ChatroomModel::from).build();
 
-        adapter = new RecentChatRecyclerAdapter(options, getContext());
+        adapter = new RecentChatsAdapter(requireContext(), currentUserId);
+        adapter.setOnChatroomClickListener(this::openChatroom);
         adapter.setOnChatroomLongClickListener(this::confirmDeleteChatroom);
+        adapter.setOnGroupClickListener(this::openGroup);
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setAdapter(adapter);
-        adapter.startListening();
-        viewModel.setState(ChatViewModel.ChatViewModelState.SUCCESS);
+
+        stopChatListeners();
+        chatroomsById.clear();
+        groupsById.clear();
+        chatroomsLoaded = false;
+        groupsLoaded = false;
+        startChatListeners(currentUserId);
+    }
+
+    private void startChatListeners(String currentUserId) {
+        if (chatroomsListener == null) {
+            chatroomsListener = chatroomRepository.getChatroomsByUser(currentUserId)
+                    .addSnapshotListener((snapshots, error) -> {
+                        if (!isAdded() || getContext() == null) {
+                            return;
+                        }
+                        if (error != null) {
+                            Log.e(TAG, "Failed to observe 1-to-1 chats: " + error.getMessage());
+                        } else if (snapshots != null) {
+                            chatroomsById.clear();
+                            for (DocumentSnapshot snapshot : snapshots.getDocuments()) {
+                                ChatroomModel model = ChatroomModel.from(snapshot);
+                                // Use the real document id: legacy rooms may not match the field.
+                                model.setChatroomId(snapshot.getId());
+                                chatroomsById.put(snapshot.getId(), model);
+                            }
+                        }
+                        chatroomsLoaded = true;
+                        publishChatList();
+                    });
+        }
+
+        if (groupsListener == null) {
+            groupsListener = groupRepository.observeGroupsForUser(currentUserId, (snapshots, error) -> {
+                if (!isAdded() || getContext() == null) {
+                    return;
+                }
+                if (error != null) {
+                    Log.e(TAG, "Failed to observe groups: " + error.getMessage());
+                } else if (snapshots != null) {
+                    groupsById.clear();
+                    for (DocumentSnapshot snapshot : snapshots.getDocuments()) {
+                        GroupModel model = GroupModel.from(snapshot);
+                        groupsById.put(snapshot.getId(), model);
+                    }
+                }
+                groupsLoaded = true;
+                publishChatList();
+            });
+        }
+    }
+
+    private void stopChatListeners() {
+        if (chatroomsListener != null) {
+            chatroomsListener.remove();
+            chatroomsListener = null;
+        }
+        if (groupsListener != null) {
+            groupsListener.remove();
+            groupsListener = null;
+        }
+    }
+
+    private void publishChatList() {
+        if (!isAdded() || adapter == null) {
+            return;
+        }
+        List<ChatListEntry> entries = ChatListMerger.merge(chatroomsById.values(), groupsById.values());
+        adapter.setEntries(entries);
+        // Do not declare the list empty until both sources have answered once.
+        if (chatroomsLoaded && groupsLoaded) {
+            viewModel.setState(entries.isEmpty()
+                    ? ChatViewModel.ChatViewModelState.EMPTY
+                    : ChatViewModel.ChatViewModelState.SUCCESS);
+        }
+    }
+
+    private void openChatroom(ChatroomModel model, String documentId) {
+        String myUid = authRepository.currentUserId();
+        String otherUserId = otherUserId(model.getUserIds(), myUid);
+        String name = model.getOtherUserName(myUid);
+        String pic = model.getOtherUserProfilePic(myUid);
+        if (name != null || pic != null) {
+            launchChatroom(otherUserId, name, pic, documentId);
+            return;
+        }
+        if (otherUserId == null) {
+            AndroidUtil.showToast(requireContext(), R.string.unable_open_chat);
+            return;
+        }
+        userRepository.getUser(otherUserId, task -> {
+            if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
+                UserModel other = task.getResult().toObject(UserModel.class);
+                if (other != null) {
+                    launchChatroom(otherUserId, other.getUsername(), other.getProfilePic(), documentId);
+                    return;
+                }
+            }
+            AndroidUtil.showToast(requireContext(), R.string.unable_open_chat);
+        });
+    }
+
+    private void openGroup(GroupModel group) {
+        Intent intent = new Intent(requireContext(), ChatActivity.class);
+        intent.putExtra(ChatActivity.EXTRA_GROUP_ID, group.getGroupId());
+        intent.putExtra(ChatActivity.EXTRA_GROUP_NAME, group.getName());
+        startActivity(intent);
+    }
+
+    private void launchChatroom(String otherUserId, String name, String pic, String documentId) {
+        if (otherUserId == null) {
+            AndroidUtil.showToast(requireContext(), R.string.unable_open_chat);
+            return;
+        }
+        UserModel other = new UserModel();
+        other.setUserId(otherUserId);
+        other.setUsername(name);
+        other.setProfilePic(pic);
+        Intent intent = new Intent(requireContext(), ChatActivity.class);
+        AndroidUtil.passUserModelAsIntent(intent, other);
+        intent.putExtra(ChatActivity.EXTRA_CHATROOM_ID, documentId);
+        startActivity(intent);
+    }
+
+    private String otherUserId(List<String> userIds, String myUid) {
+        if (userIds == null || userIds.size() != 2 || myUid == null) {
+            return null;
+        }
+        if (myUid.equals(userIds.get(0))) {
+            return userIds.get(1);
+        }
+        if (myUid.equals(userIds.get(1))) {
+            return userIds.get(0);
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------
@@ -157,7 +305,7 @@ public class ChatFragment extends Fragment {
             for (String owner : owners) {
                 phaseOne.add(statusRepository.activeStatuses(owner, now));
             }
-            phaseOne.add(new UserRepository().getUserReference(me).get()
+            phaseOne.add(userRepository.getUserReference(me).get()
                     .continueWith(task -> task.isSuccessful() ? task.getResult() : null));
 
             Tasks.whenAllSuccess(phaseOne)
@@ -326,13 +474,23 @@ public class ChatFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
-        if (adapter != null) adapter.startListening();
+        String me = authRepository != null ? authRepository.currentUserId() : null;
+        if (me != null && chatroomsListener == null) {
+            startChatListeners(me);
+        }
     }
 
     @Override
     public void onStop() {
+        stopChatListeners();
         super.onStop();
-        if (adapter != null) adapter.stopListening();
+    }
+
+    @Override
+    public void onDestroyView() {
+        stopChatListeners();
+        adapter = null;
+        super.onDestroyView();
     }
 
     @Override

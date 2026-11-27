@@ -21,6 +21,7 @@ import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.FirebaseUtil;
+import com.chatterbox.easychat.utils.TimeFormatUtils;
 import com.firebase.ui.firestore.FirestoreRecyclerAdapter;
 import com.firebase.ui.firestore.FirestoreRecyclerOptions;
 import com.google.firebase.firestore.DocumentReference;
@@ -118,7 +119,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
         holder.lastMessageText.setText(lastMessageSentByMe
                 ? "You : " + model.getLastMessage()
                 : model.getLastMessage());
-        holder.lastMessageTime.setText(FirebaseUtil.timestampToString(model.getLastMessageTimestamp()));
+        holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
 
         Glide.with(context)
                 .load(otherUserProfilePic)
@@ -157,7 +158,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
                     holder.lastMessageText.setText(lastMessageSentByMe
                             ? "You : " + model.getLastMessage()
                             : model.getLastMessage());
-                    holder.lastMessageTime.setText(FirebaseUtil.timestampToString(model.getLastMessageTimestamp()));
+                    holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
 
                     Glide.with(context)
                             .load(otherUserModel.getProfilePic())

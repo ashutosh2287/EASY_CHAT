@@ -7,7 +7,7 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import java.util.Date;
 import java.util.Map;
 
-public class ChatMessageModel {
+public class ChatMessageModel implements DisplayMessage {
     @DocumentId
     private String documentId;
     private String message;
@@ -102,5 +102,30 @@ public class ChatMessageModel {
 
     public boolean isEdited() {
         return editedAt != null;
+    }
+
+    @Override
+    public String getDisplayText() {
+        return message;
+    }
+
+    @Override
+    public String getSenderName() {
+        return null;
+    }
+
+    @Override
+    public boolean isSystem() {
+        return false;
+    }
+
+    @Override
+    public String getSystemEvent() {
+        return null;
+    }
+
+    @Override
+    public String getTargetUserId() {
+        return null;
     }
 }

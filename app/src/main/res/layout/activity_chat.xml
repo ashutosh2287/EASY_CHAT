@@ -36,13 +36,29 @@
             android:layout_marginStart="@dimen/spacing_1"
             android:layout_toEndOf="@id/back_btn" />
 
+        <ImageButton
+            android:id="@+id/group_info_btn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/group_info"
+            android:padding="12dp"
+            android:src="@drawable/ic_info"
+            android:visibility="gone"
+            app:tint="?attr/colorControlNormal" />
+
         <LinearLayout
+            android:id="@+id/contact_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_centerVertical="true"
+            android:background="?attr/selectableItemBackground"
             android:layout_marginStart="@dimen/spacing_3"
-            android:layout_marginEnd="@dimen/spacing_2"
+            android:layout_marginEnd="@dimen/spacing_1"
             android:layout_toEndOf="@id/profile_pic_layout"
+            android:layout_toStartOf="@id/group_info_btn"
             android:orientation="vertical">
 
             <TextView

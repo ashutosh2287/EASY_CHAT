@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="@dimen/spacing_2"
+    android:paddingBottom="@dimen/spacing_1">
+
+    <TextView
+        android:id="@+id/chat_date_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/chat_date_chip_bg"
+        android:gravity="center"
+        android:paddingStart="@dimen/spacing_3"
+        android:paddingTop="@dimen/spacing_1"
+        android:paddingEnd="@dimen/spacing_3"
+        android:paddingBottom="@dimen/spacing_1"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="12sp"
+        tools:text="Today" />
+
+</FrameLayout>

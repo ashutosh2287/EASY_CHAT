@@ -49,18 +49,19 @@ public class MainActivity extends BaseActivity {
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
+        // Edge-to-edge: pad the activity root for system bars and gesture navigation.
+        // The navigation bar then sits above that inset instead of being clipped.
         ViewCompat.setOnApplyWindowInsetsListener(
-                findViewById(android.R.id.content),
+                findViewById(R.id.main_root),
                 (v, insets) -> {
-                    Insets systemBars = insets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    Insets gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures());
 
                     v.setPadding(
                             0,
-                            systemBars.top,
+                            bars.top,
                             0,
-                            systemBars.bottom
+                            Math.max(bars.bottom, gestures.bottom)
                     );
 
                     return insets;
@@ -138,6 +139,10 @@ public class MainActivity extends BaseActivity {
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == R.id.action_search) {
             startActivity(new Intent(MainActivity.this, SearchUserActivity.class));
+            return true;
+        }
+        if (item.getItemId() == R.id.action_new_group) {
+            startActivity(new Intent(MainActivity.this, NewGroupActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);
