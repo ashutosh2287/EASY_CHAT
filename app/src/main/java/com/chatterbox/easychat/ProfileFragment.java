@@ -6,6 +6,7 @@ import android.util.Log;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,6 +29,7 @@ import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.storage.FirebaseStorage;
 import com.google.firebase.storage.StorageReference;
 import com.google.firebase.storage.UploadTask;
@@ -46,7 +48,9 @@ public class ProfileFragment extends Fragment {
     Button updateProfileBtn;
     ProgressBar progressBar;
     View logoutBtn;
+    MaterialButton previewToggleBtn;
 
+    boolean notifyPreview = true;
     UserModel currentUserModel;
     UserRepository userRepository;
     AuthRepository authRepository;
@@ -70,6 +74,8 @@ public class ProfileFragment extends Fragment {
         updateProfileBtn = view.findViewById(R.id.profile_update_btn);
         progressBar = view.findViewById(R.id.profile_progress_bar);
         logoutBtn = view.findViewById(R.id.logout_btn);
+        View notificationSettingsBtn = view.findViewById(R.id.notification_settings_btn);
+        previewToggleBtn = view.findViewById(R.id.preview_toggle_btn);
         userRepository = new UserRepository();
         authRepository = new AuthRepository();
 
@@ -80,11 +86,16 @@ public class ProfileFragment extends Fragment {
         }));
 
         logoutBtn.setOnClickListener((v) -> {
-            authRepository.logout();
-            Intent intent = new Intent(getContext(), SplashActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
+            if (userRepository.getCurrentUserId() == null) {
+                finishLogout();
+                return;
+            }
+            // Clear the push token while still authenticated, then sign out.
+            userRepository.clearFcmToken(task -> finishLogout());
         });
+        notificationSettingsBtn.setOnClickListener(v -> openNotificationSettings());
+        previewToggleBtn.setOnClickListener(v -> toggleNotifyPreview());
+        updatePreviewButton();
 
         // Theme toggle: cycle system -> light -> dark
         MaterialButton themeToggleBtn = view.findViewById(R.id.theme_toggle_btn);
@@ -109,6 +120,49 @@ public class ProfileFragment extends Fragment {
         avatarEditBadge.setOnClickListener(pickImage);
 
         return view;
+    }
+
+    private void finishLogout() {
+        authRepository.logout();
+        Intent intent = new Intent(getContext(), SplashActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+    }
+
+    private void openNotificationSettings() {
+        if (getContext() == null) {
+            return;
+        }
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().getPackageName());
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException ignored) {
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + requireContext().getPackageName()));
+            startActivity(details);
+        }
+    }
+
+    private void toggleNotifyPreview() {
+        boolean next = !notifyPreview;
+        notifyPreview = next;
+        updatePreviewButton();
+        userRepository.updateNotifyPreview(next, task -> {
+            if (!task.isSuccessful()) {
+                notifyPreview = !next;
+                updatePreviewButton();
+                AndroidUtil.showToast(getContext(), R.string.preview_failed);
+                return;
+            }
+            AndroidUtil.showToast(getContext(), R.string.preview_updated);
+        });
+    }
+
+    private void updatePreviewButton() {
+        if (previewToggleBtn != null) {
+            previewToggleBtn.setText(notifyPreview ? R.string.preview_on : R.string.preview_off);
+        }
     }
 
     private void openImagePicker() {
@@ -230,7 +284,10 @@ public class ProfileFragment extends Fragment {
                 AndroidUtil.showToast(getContext(), R.string.failed_load_user_data);
                 return;
             }
-            currentUserModel = task.getResult().toObject(UserModel.class);
+            DocumentSnapshot snapshot = task.getResult();
+            currentUserModel = snapshot.toObject(UserModel.class);
+            notifyPreview = !Boolean.FALSE.equals(snapshot.getBoolean("notifyPreview"));
+            updatePreviewButton();
             if (currentUserModel == null) {
                 AndroidUtil.showToast(getContext(), R.string.failed_load_user_data);
                 return;

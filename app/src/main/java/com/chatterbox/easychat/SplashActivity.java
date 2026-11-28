@@ -45,6 +45,20 @@ public class SplashActivity extends BaseActivity {
             return;
         }
 
+        String deepLinkGroupId = getIntent().getStringExtra(ChatActivity.EXTRA_GROUP_ID);
+        if (deepLinkGroupId != null && !deepLinkGroupId.isEmpty()) {
+            if (!authRepository.isLoggedIn()) {
+                startDefaultFlow();
+                return;
+            }
+            Intent chatIntent = new Intent(this, ChatActivity.class);
+            chatIntent.putExtra(ChatActivity.EXTRA_GROUP_ID, deepLinkGroupId);
+            chatIntent.putExtra(ChatActivity.EXTRA_GROUP_NAME,
+                    getIntent().getStringExtra(ChatActivity.EXTRA_GROUP_NAME));
+            openMainThen(chatIntent);
+            return;
+        }
+
         if (getIntent().getExtras() != null && getIntent().getExtras().getString("userId") != null) {
             if (!authRepository.isLoggedIn()) {
                 startDefaultFlow();
@@ -62,15 +76,9 @@ public class SplashActivity extends BaseActivity {
                             UserModel model = task.getResult().toObject(UserModel.class);
 
                             if (model != null && model.getUserId() != null) {
-                                Intent mainIntent = new Intent(this, MainActivity.class);
-                                mainIntent.setFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
-                                startActivity(mainIntent);
-
-                                Intent intent = new Intent(this, ChatActivity.class);
-                                AndroidUtil.passUserModelAsIntent(intent, model);
-                                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                startActivity(intent);
-                                finish();
+                                Intent chatIntent = new Intent(this, ChatActivity.class);
+                                AndroidUtil.passUserModelAsIntent(chatIntent, model);
+                                openMainThen(chatIntent);
                             } else {
                                 Log.w(TAG, "User model is null or missing userId");
                                 startDefaultFlow();
@@ -84,6 +92,15 @@ public class SplashActivity extends BaseActivity {
         } else {
             startDefaultFlow();
         }
+    }
+
+    private void openMainThen(Intent chatIntent) {
+        Intent mainIntent = new Intent(this, MainActivity.class);
+        mainIntent.setFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        startActivity(mainIntent);
+        chatIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(chatIntent);
+        finish();
     }
 
     private void startLogoAnimation() {

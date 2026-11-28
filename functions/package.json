@@ -1,0 +1,16 @@
+{
+  "name": "easychat-functions",
+  "private": true,
+  "description": "FCM send functions for EasyChat",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "test": "node --test test/notificationLogic.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}

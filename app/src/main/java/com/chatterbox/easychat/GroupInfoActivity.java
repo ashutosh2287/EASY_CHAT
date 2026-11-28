@@ -28,6 +28,8 @@ import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.ChatNotificationPrefs;
+import com.chatterbox.easychat.utils.MuteDurations;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -61,6 +63,7 @@ public class GroupInfoActivity extends BaseActivity {
     private TextView memberCountText;
     private MaterialButton changeNameButton;
     private MaterialButton addMemberButton;
+    private MaterialButton muteButton;
     private MaterialButton leaveButton;
     private GroupMembersAdapter membersAdapter;
     private ListenerRegistration groupListener;
@@ -83,6 +86,7 @@ public class GroupInfoActivity extends BaseActivity {
         memberCountText = findViewById(R.id.group_member_count_text);
         changeNameButton = findViewById(R.id.change_name_button);
         addMemberButton = findViewById(R.id.add_member_button);
+        muteButton = findViewById(R.id.mute_group_button);
         leaveButton = findViewById(R.id.leave_group_button);
 
         groupRepository = new GroupRepository();
@@ -103,7 +107,9 @@ public class GroupInfoActivity extends BaseActivity {
 
         changeNameButton.setOnClickListener(v -> showChangeNameDialog());
         addMemberButton.setOnClickListener(v -> showAddMemberDialog());
+        muteButton.setOnClickListener(v -> showMuteDialog());
         leaveButton.setOnClickListener(v -> confirmLeave());
+        refreshMuteState();
 
         loadMyName();
         observeGroup();
@@ -402,6 +408,49 @@ public class GroupInfoActivity extends BaseActivity {
                     });
                 })
                 .show();
+    }
+
+    private void showMuteDialog() {
+        CharSequence[] options = {
+                getString(R.string.mute_off),
+                getString(R.string.mute_eight_hours),
+                getString(R.string.mute_seven_days),
+                getString(R.string.mute_always)
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.mute_group_dialog_title)
+                .setItems(options, (dialog, which) -> {
+                    String choice;
+                    switch (which) {
+                        case 1:
+                            choice = MuteDurations.EIGHT_HOURS;
+                            break;
+                        case 2:
+                            choice = MuteDurations.SEVEN_DAYS;
+                            break;
+                        case 3:
+                            choice = MuteDurations.ALWAYS;
+                            break;
+                        default:
+                            choice = MuteDurations.OFF;
+                            break;
+                    }
+                    long expiry = MuteDurations.expiryMillis(choice, System.currentTimeMillis());
+                    if (expiry == 0L) {
+                        ChatNotificationPrefs.unmute(this, groupId);
+                        AndroidUtil.showToast(this, R.string.notifications_unmuted);
+                    } else {
+                        ChatNotificationPrefs.mute(this, groupId, expiry);
+                        AndroidUtil.showToast(this, R.string.notifications_muted);
+                    }
+                    refreshMuteState();
+                })
+                .show();
+    }
+
+    private void refreshMuteState() {
+        boolean muted = ChatNotificationPrefs.isMuted(this, groupId);
+        muteButton.setText(muted ? R.string.muted_state_on : R.string.group_mute_notifications);
     }
 
     @Override

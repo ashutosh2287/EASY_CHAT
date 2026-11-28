@@ -38,6 +38,7 @@ import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.MessageRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.ChatForegroundTracker;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
 import com.google.firebase.Timestamp;
@@ -85,6 +86,7 @@ public class ChatActivity extends BaseActivity {
     ChatroomModel chatroomModel;
     ChatRecyclerAdapter adapter;
     private String myUserName;
+    private String foregroundKey;
     private final Map<String, String> groupMemberNames = new HashMap<>();
 
     EditText messageInput;
@@ -480,6 +482,10 @@ public class ChatActivity extends BaseActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        foregroundKey = groupMode
+                ? ChatForegroundTracker.groupKey(groupId)
+                : ChatForegroundTracker.chatKey(chatroomId);
+        ChatForegroundTracker.set(foregroundKey);
         // Start only after metadata is ready so rules cannot reject the listener.
         if (!isChatroomReady) {
             return;
@@ -495,6 +501,7 @@ public class ChatActivity extends BaseActivity {
 
     @Override
     protected void onStop() {
+        ChatForegroundTracker.clear(foregroundKey);
         stopMessageListener();
         if (groupDetailsListener != null) {
             groupDetailsListener.remove();

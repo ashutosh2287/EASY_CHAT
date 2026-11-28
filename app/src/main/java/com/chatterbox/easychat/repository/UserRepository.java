@@ -318,6 +318,21 @@ public class UserRepository {
         }
     }
 
+    public void clearFcmToken(OnCompleteListener<Void> callback) {
+        DocumentReference ref = getCurrentUserDetails();
+        if (ref != null) {
+            ref.update("fcmToken", FieldValue.delete()).addOnCompleteListener(callback);
+        }
+    }
+
+    /** Controls whether Cloud Functions include message text in push payloads. */
+    public void updateNotifyPreview(boolean enabled, OnCompleteListener<Void> callback) {
+        DocumentReference ref = getCurrentUserDetails();
+        if (ref != null) {
+            ref.update("notifyPreview", enabled).addOnCompleteListener(callback);
+        }
+    }
+
     /** Updates the user's last-seen timestamp (used for "online" status). */
     public void updateLastSeen(String userId, OnCompleteListener<Void> callback) {
         DocumentReference ref = getUserReference(userId);

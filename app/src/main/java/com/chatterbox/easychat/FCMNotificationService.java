@@ -2,7 +2,7 @@ package com.chatterbox.easychat;
 
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.content.Context;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.os.Build;
 import android.util.Log;
@@ -11,9 +11,13 @@ import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
 
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.utils.ChatForegroundTracker;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
+import com.chatterbox.easychat.utils.FcmNotificationPayload;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
+
+import java.util.Map;
 
 public class FCMNotificationService extends FirebaseMessagingService {
 
@@ -33,30 +37,47 @@ public class FCMNotificationService extends FirebaseMessagingService {
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
         super.onMessageReceived(remoteMessage);
 
-        String title = null;
-        String body = null;
-        String userId = null;
-
-        if (remoteMessage.getNotification() != null) {
-            title = remoteMessage.getNotification().getTitle();
-            body = remoteMessage.getNotification().getBody();
-        }
-
-        if (remoteMessage.getData() != null && !remoteMessage.getData().isEmpty()) {
-            if (title == null) {
-                title = remoteMessage.getData().get("title");
+        FcmNotificationPayload payload = FcmNotificationPayload.from(remoteMessage.getData());
+        if (payload != null) {
+            if (suppressed(payload.muteKey(), payload.foregroundKey())) {
+                return;
             }
-            if (body == null) {
-                body = remoteMessage.getData().get("body");
+            Intent intent = new Intent(this, SplashActivity.class);
+            if (payload.isGroup()) {
+                intent.putExtra(ChatActivity.EXTRA_GROUP_ID, payload.getGroupId());
+                intent.putExtra(ChatActivity.EXTRA_GROUP_NAME, payload.title());
+            } else {
+                intent.putExtra("userId", payload.getSenderId());
             }
-            userId = remoteMessage.getData().get("userId");
-        }
-
-        if (title == null && body == null) {
+            intent.putExtra(ChatActivity.EXTRA_MESSAGE_ID, payload.getMessageId());
+            showNotification(payload.title(), payload.text(), payload.foregroundKey(), intent);
             return;
         }
 
-        sendNotification(title, body, userId);
+        // Legacy notification payloads still open the old 1:1 deep link.
+        RemoteMessage.Notification notification = remoteMessage.getNotification();
+        Map<String, String> data = remoteMessage.getData();
+        String title = notification != null ? notification.getTitle() : null;
+        String body = notification != null ? notification.getBody() : null;
+        String userId = data == null ? null : data.get("userId");
+        if (title == null && data != null) {
+            title = data.get("title");
+        }
+        if (body == null && data != null) {
+            body = data.get("body");
+        }
+        if (title == null && body == null) {
+            return;
+        }
+        if (suppressed(userId, null)) {
+            return;
+        }
+
+        Intent intent = new Intent(this, SplashActivity.class);
+        if (userId != null) {
+            intent.putExtra("userId", userId);
+        }
+        showNotification(title, body, null, intent);
     }
 
     @Override
@@ -72,7 +93,7 @@ public class FCMNotificationService extends FirebaseMessagingService {
                     CHANNEL_NAME,
                     NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Notifications for new chat messages");
+            channel.setDescription(getString(R.string.notification_channel_description));
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {
                 manager.createNotificationChannel(channel);
@@ -80,44 +101,56 @@ public class FCMNotificationService extends FirebaseMessagingService {
         }
     }
 
-    void sendNotification(String title, String body, String userId) {
-        if (userId != null && ChatNotificationPrefs.isMuted(this, userId)) {
+    private boolean suppressed(String muteKey, String foregroundKey) {
+        if (ChatNotificationPrefs.isMuted(this, muteKey)) {
             Log.i(TAG, "Notification suppressed because this conversation is muted");
+            return true;
+        }
+        if (ChatForegroundTracker.isOpen(foregroundKey)) {
+            Log.i(TAG, "Notification suppressed because the chat is open");
+            return true;
+        }
+        return false;
+    }
+
+    void showNotification(String title, String body, String conversationKey, Intent intent) {
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            android.app.NotificationManager notificationManagerFw = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (notificationManagerFw != null && !notificationManagerFw.areNotificationsEnabled()) {
-                Log.w(TAG, "Notifications not enabled, skipping notification");
-                return;
-            }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !manager.areNotificationsEnabled()) {
+            Log.w(TAG, "Notifications not enabled, skipping notification");
+            return;
         }
 
-        Intent intent = new Intent(this, SplashActivity.class);
-        if (userId != null) {
-            intent.putExtra("userId", userId);
-        }
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-
-        int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK;
-
-        android.app.PendingIntent pendingIntent = android.app.PendingIntent.getActivity(
-                this, 0, intent,
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE
+        int requestCode = conversationKey == null ? 0 : conversationKey.hashCode();
+        PendingIntent pendingIntent = PendingIntent.getActivity(
+                this, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.notification_icon)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent);
+        if (conversationKey != null) {
+            builder.setGroup(conversationKey);
+        }
+        manager.notify((int) System.currentTimeMillis(), builder.build());
 
-        android.app.NotificationManager notificationManager = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        int notificationId = (int) System.currentTimeMillis();
-        if (notificationManager != null) {
-            notificationManager.notify(notificationId, builder.build());
+        if (conversationKey != null) {
+            NotificationCompat.Builder summary = new NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.notification_icon)
+                    .setContentTitle(title)
+                    .setContentText(getString(R.string.notification_group_summary))
+                    .setGroup(conversationKey)
+                    .setGroupSummary(true)
+                    .setContentIntent(pendingIntent);
+            manager.notify(conversationKey.hashCode(), summary.build());
         }
     }
 

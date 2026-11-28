@@ -221,4 +221,14 @@
     <string name="search_messages_hint">Search this conversation</string>
     <string name="no_message_results">No matching messages</string>
     <string name="search_recent_limit">Searching the most recent %1$d messages</string>
+    <string name="notification_channel_description">New messages and group activity</string>
+    <string name="notification_group_summary">New messages</string>
+    <string name="notification_settings">Notification settings</string>
+    <string name="notification_preview">Message preview</string>
+    <string name="preview_on">Show text in notifications</string>
+    <string name="preview_off">Hide text in notifications</string>
+    <string name="preview_updated">Notification preview updated</string>
+    <string name="preview_failed">Couldn’t update notification preview</string>
+    <string name="group_mute_notifications">Mute group notifications</string>
+    <string name="mute_group_dialog_title">Mute notifications for this group</string>
 </resources>

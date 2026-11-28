@@ -90,6 +90,58 @@ test("users: non-owner write fails", async () => {
   await assertFails(alice.doc(`users/${BOB}`).set({ username: "hijacked" }));
 });
 
+test("notifyPreview: owner can hide and restore message previews", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const ref = alice.doc(`users/${ALICE}`);
+  await assertSucceeds(ref.set({ notifyPreview: false }, { merge: true }));
+  assert.equal((await ref.get()).data().notifyPreview, false);
+  await assertSucceeds(ref.set({ notifyPreview: true }, { merge: true }));
+  assert.equal((await ref.get()).data().notifyPreview, true);
+});
+
+test("notifyPreview: legacy user without the field can still update", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const ref = alice.doc(`users/${ALICE}`);
+  assert.equal((await ref.get()).data().notifyPreview, undefined);
+  await assertSucceeds(ref.set({ username: "renamed" }, { merge: true }));
+  assert.equal((await ref.get()).data().notifyPreview, undefined);
+});
+
+test("notifyPreview: non-boolean value is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(`users/${ALICE}`).set({ notifyPreview: "false" }, { merge: true })
+  );
+});
+
+test("notifyPreview: spoof by another authenticated user is rejected", async () => {
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(
+    mallory.doc(`users/${BOB}`).set({ notifyPreview: false }, { merge: true })
+  );
+});
+
+test("notifyPreview: group non-member cannot change a member's preference", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc("groups/g1").set({
+      name: "Weekend plan",
+      createdBy: ALICE,
+      createdAt: new Date(),
+      members: [ALICE, BOB],
+      admins: [ALICE],
+      lastMessage: "",
+      lastMessageSenderId: ALICE,
+      lastMessageSenderName: "alice",
+      lastMessageTimestamp: new Date(),
+    });
+  });
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc("groups/g1").get());
+  await assertFails(
+    mallory.doc(`users/${BOB}`).set({ notifyPreview: false }, { merge: true })
+  );
+});
+
 test("chatrooms: participant read succeeds", async () => {
   const alice = testEnv.authenticatedContext(ALICE).firestore();
   await assertSucceeds(alice.doc(CHATROOM).get());

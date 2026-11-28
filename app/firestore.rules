@@ -7,14 +7,22 @@ service cloud.firestore {
     // Users
     // ==============================
     match /users/{userId} {
+      // Notify-preview is optional so legacy documents without it keep working.
+      function notifyPreviewIsValid() {
+        return !('notifyPreview' in request.resource.data)
+               || request.resource.data.notifyPreview is bool;
+      }
+
       // Create: only the owner, and only known public profile fields. Sensitive
       // data (phone) must go to private_data/phone below.
       allow create: if request.auth != null
                     && userId == request.auth.uid
                     && request.resource.data.keys().hasOnly([
                          'username', 'usernameLower', 'profilePic', 'fcmToken',
-                         'userId', 'createdTimestamp', 'lastSeenTimestamp'
-                       ]);
+                         'userId', 'createdTimestamp', 'lastSeenTimestamp',
+                         'notifyPreview'
+                       ])
+                    && notifyPreviewIsValid();
 
       // Update: owner may change profile fields, but cannot add arbitrary keys
       // (e.g. reintroduce a public `phone` field) or overwrite membership data.
@@ -22,8 +30,10 @@ service cloud.firestore {
                     && userId == request.auth.uid
                     && request.resource.data.keys().hasOnly([
                          'username', 'usernameLower', 'profilePic', 'fcmToken',
-                         'userId', 'createdTimestamp', 'lastSeenTimestamp'
-                       ]);
+                         'userId', 'createdTimestamp', 'lastSeenTimestamp',
+                         'notifyPreview'
+                       ])
+                    && notifyPreviewIsValid();
 
       allow delete: if false;
 

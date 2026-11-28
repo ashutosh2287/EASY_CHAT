@@ -101,6 +101,15 @@
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/mute_group_button"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_4"
+                android:minHeight="@dimen/spacing_12"
+                android:text="@string/group_mute_notifications" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/leave_group_button"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"

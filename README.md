@@ -1,6 +1,6 @@
 # EasyChat
 
-EasyChat is an Android messaging app built with **Java**, **Android Views**, and **Firebase**. It supports phone OTP sign-in, 1-to-1 messaging, group messaging, contact details with privacy-scoped phone display, 24-hour text statuses, in-chat search, local notification mute, theming, and Firestore/Storage security rules with automated tests.
+EasyChat is an Android messaging app built with **Java**, **Android Views**, and **Firebase**. It supports phone OTP sign-in, 1-to-1 and group messaging, server-sent FCM pushes with conversation grouping, contact details with privacy-scoped phone display, 24-hour text statuses, in-chat search, local notification mute, theming, and Firestore/Storage security rules with automated tests.
 
 ---
 
@@ -60,7 +60,8 @@ The app uses Firestore listeners for live chat/group data and `SharedPreferences
 | Profile editing | `ProfileFragment` updates the username and uploads a profile picture to Firebase Storage. |
 | Profile picture viewer | `ProfilePicViewActivity` shows a full-screen image. |
 | Online / last seen | `lastSeenTimestamp` is refreshed while the app is active and formatted by `UserRepository.formatLastSeen(...)`. |
-| Logout | Signs out of Firebase Auth and returns to `SplashActivity`. |
+| Message preview privacy | `ProfileFragment` toggles optional `users/{uid}.notifyPreview` (default `true`); Cloud Functions replace text with `New message` when it is `false`. |
+| Logout | Clears `users/{uid}.fcmToken` while still authenticated, then signs out and returns to `SplashActivity`. |
 
 ### 1-to-1 messaging
 
@@ -82,7 +83,7 @@ The app uses Firestore listeners for live chat/group data and `SharedPreferences
 |---------|-------------|
 | Group creation | `NewGroupActivity` validates a 1–40 character name and 2–50 members, then writes `groups/{groupId}` plus an initial `created` system message. |
 | Group messaging | `ChatActivity` has a group mode backed by `GroupRepository` and `GroupMessageModel`; supports text and system rows with sender names and paging. |
-| Group info | `GroupInfoActivity` shows/updates members, supports adding members, admin removal, rename, and leave flow. |
+| Group info | `GroupInfoActivity` shows/updates members, supports adding members, admin removal, rename, mute (Off / 8h / 7d / Always), and leave flow. |
 | System events | `created`, `added`, `removed`, and `left` events are rendered by `GroupSystemMessageText`. |
 | Common groups | `ContactInfoActivity` loads groups the current user is in and filters by the other user's membership using `GroupModel.isMember(...)`. Tapping a row opens the existing group conversation. |
 | Unified Chats list | `ChatFragment` merges 1:1 chatrooms and groups into `ChatListEntry` rows via `ChatListMerger`, sorted client-side by last-message time. |
@@ -96,7 +97,7 @@ The app uses Firestore listeners for live chat/group data and `SharedPreferences
 | Visibility rule | Phone is readable by the owner or by a user sharing an existing **1-to-1** chatroom. Group membership alone does not grant phone access. |
 | Copy phone | `ContactInfoActivity` copies the formatted number to the clipboard. |
 | Graceful fallback | Missing/unavailable phone shows `Not available`; no public/unrestricted phone field is written. |
-| Local mute | `MuteDurations` offers Off, 8 hours, 7 days, and Always. `ChatNotificationPrefs` stores `muted_until_<senderUserId>` locally; `FCMNotificationService` suppresses notification display for muted senders. |
+| Local mute | `MuteDurations` offers Off, 8 hours, 7 days, and Always. `ChatNotificationPrefs` stores `muted_until_<key>` locally: sender UID for 1:1 pushes and `muted_until_<groupId>` for groups. `FCMNotificationService` suppresses display only on this device. |
 
 ### Statuses
 
@@ -115,7 +116,9 @@ The app uses Firestore listeners for live chat/group data and `SharedPreferences
 | Bottom navigation | `MainActivity` hosts Chat and Profile tabs; icons are vertically centered, equal-sized, and keep purple selected/unselected colors in a 64dp bar. |
 | Theme & accents | `ThemeManager` persists `system` / `light` / `dark` and six accents: Indigo, Violet, Azure, Teal, Rose, Forest. `BaseActivity` applies them before `super.onCreate()` to avoid a flash. |
 | Material 3 + edge-to-edge | `Theme.Material3.DayNight.NoActionBar`, insets handling, RTL support, dark theme, rounded avatars/cards, and purple/lavender accents. |
-| FCM receive & deep link | Channel `easychat_chat_channel`; notification tap opens `SplashActivity` with `userId`, then routes to the matching chat. New tokens update `users/{uid}.fcmToken`. |
+| FCM receive & deep link | Channel `easychat_chat_channel`; data-only payloads are parsed by `FcmNotificationPayload`. Taps open `SplashActivity` with `userId` (1:1) or `EXTRA_GROUP_ID` / `EXTRA_GROUP_NAME` (group), then route to the matching chat. New tokens update `users/{uid}.fcmToken`; logout deletes it. |
+| Conversation grouping | Notifications are stacked by `chatroom:<id>` or `group:<id>` with a summary notification; the same conversation open in `ChatActivity` suppresses duplicate display via `ChatForegroundTracker`. |
+| Notification settings | Profile row opens the system app notification settings; message-preview privacy is controlled separately by `notifyPreview`. |
 | App Check | Debug builds use the debug provider; release builds use Play Integrity. Initialized in `EasyChatApplication`. |
 | Notification permission | One-time `POST_NOTIFICATIONS` request tracked in `easychat_prefs`. |
 
@@ -132,11 +135,11 @@ The app uses Firestore listeners for live chat/group data and `SharedPreferences
 | Auth | Firebase Authentication (Phone OTP) |
 | Database | Cloud Firestore with live listeners and cursor pagination |
 | Storage | Firebase Storage for profile pictures |
-| Push | Firebase Cloud Messaging (receive/display only) |
+| Push | Firebase Cloud Messaging (data-only receive/display) + Cloud Functions sender (Node 20, plain JavaScript) |
 | Integrity | Firebase App Check (debug provider / Play Integrity) |
 | Image loading | Glide `4.16.0` |
 | Country picker | CountryCodePicker `2.7.3` |
-| Testing | JUnit 4, Robolectric, AndroidX test/Espresso, `@firebase/rules-unit-testing` |
+| Testing | JUnit 4, Robolectric, AndroidX test/Espresso, `@firebase/rules-unit-testing`, Node built-in `node:test` |
 
 ### Main dependencies
 
@@ -195,7 +198,7 @@ Test
 │ formatters, merge logic, mute prefs                        │
 ├────────────────────────────────────────────────────────────┤
 │ Firebase Backend                                           │
-│ Auth, Firestore, Storage, FCM, App Check                   │
+│ Auth, Firestore, Storage, FCM, App Check, Cloud Functions   │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -203,9 +206,9 @@ Test
 
 - UI classes stay thin where possible: they call repositories and render through adapters.
 - Most list data comes from Firestore listeners; the chats list merges two Firestore queries client-side to avoid a new composite index.
-- Pure logic (`ChatroomResolver`, `ChatListMerger`, ID generation, formatters) is Firebase-free and JVM-testable.
+- Pure logic (`ChatroomResolver`, `ChatListMerger`, ID generation, formatters, FCM payload parsing) is Firebase-free and JVM-testable.
 - Theme, accent, mute, and the notification-permission flag are local-only `SharedPreferences` state.
-- FCM display can be muted locally, but message delivery is still server-side.
+- Cloud Functions are the only FCM sender; the app only registers tokens, receives data payloads, and suppresses local display when muted or in the foreground.
 
 ---
 
@@ -249,21 +252,27 @@ EasyChat/
 │       │   │   ├── adapter/              # 9 RecyclerView adapters
 │       │   │   ├── model/                # 8 models/view models
 │       │   │   ├── repository/           # 7 repositories/resolvers
-│       │   │   └── utils/                # 10 helpers
+│       │   │   └── utils/                # 12 helpers (incl. FCM payload + foreground tracker)
 │       │   └── res/                      # layouts, drawables, values, menus
 │       ├── debug/java/.../AppCheckInitializer.java     # Debug provider
 │       ├── release/java/.../AppCheckInitializer.java   # Play Integrity
-│       ├── test/java/...                 # 173 JVM unit tests
+│       ├── test/java/...                 # 179 JVM unit tests
 │       └── androidTest/java/...          # 1 instrumented smoke test
 ├── tests/
-│   ├── firestore.rules.test.js          # 78 rules tests
+│   ├── firestore.rules.test.js          # 83 rules tests (incl. notifyPreview)
 │   └── user-search.test.js              # 9 search tests
+├── functions/
+│   ├── index.js                         # onDocumentCreated FCM triggers
+│   ├── src/notificationLogic.js         # pure recipient/payload decisions
+│   ├── test/notificationLogic.test.js   # 15 node:test tests
+│   ├── package.json                     # Node 20, firebase-admin/functions only
+│   └── .gitignore
 ├── scripts/
 │   ├── backfill_username_lower.js       # One-time usernameLower backfill
 │   ├── merge_duplicate_chatrooms.js     # One-time duplicate-room cleanup
 │   ├── README-backfill.md
 │   └── README-duplicate-chatrooms.md
-├── firebase.json                        # Rules paths + Firestore emulator
+├── firebase.json                        # Rules paths, functions source + emulators
 ├── .firebaserc                          # Default Firebase project
 ├── package.json / package-lock.json     # Node rules-test harness
 ├── gradle/libs.versions.toml            # Version catalog
@@ -284,7 +293,19 @@ ChatActivity
   → chatrooms/{id}/chats/{messageId}
   → ChatroomRepository.updateChatroomAfterMessage(...)
   → live listener updates ChatRecyclerAdapter
-  → remote FCM send requires a backend sender (not implemented client-side)
+  → Cloud Function onChatMessageCreated sends FCM to the other participant
+```
+
+### Send an FCM push
+
+```text
+New message document
+  → Cloud Function (onChatMessageCreated / onGroupMessageCreated)
+  → one chatroom/group get + batched user prefs get (no listeners)
+  → exclude sender/system messages/missing tokens
+  → per-recipient bodyPreview (notifyPreview=false becomes "New message")
+  → sendEach in batches of 500, data-only, android priority high
+  → app parses payload, checks mute + foreground, then displays stacked notification
 ```
 
 ### Open a group conversation
@@ -344,10 +365,9 @@ SplashActivity
 **Notification deep link**
 
 ```text
-FCM tap → SplashActivity(extra "userId")
-        → fetch UserModel
-        → MainActivity
-        → ChatActivity (AndroidUtil.passUserModelAsIntent)
+FCM tap → SplashActivity
+        ├── 1:1: extra "userId" → fetch UserModel → MainActivity → ChatActivity
+        └── group: extra EXTRA_GROUP_ID / EXTRA_GROUP_NAME → MainActivity → ChatActivity (group mode)
 ```
 
 ---
@@ -364,7 +384,8 @@ SplashActivity (LAUNCHER, exported)
 │   ├── Bottom nav: Profile → ProfileFragment
 │   │   ├── Update username
 │   │   ├── Upload profile picture
-│   │   └── Logout → SplashActivity
+│   │   ├── Notification settings (system) + message preview toggle
+│   │   └── Logout → SplashActivity (token cleared first)
 │   └── Search button → SearchUserActivity → ChatActivity
 │
 ├── [Not Logged In] → LoginPhoneNumberActivity → LoginOtpActivity
@@ -385,7 +406,7 @@ ContactInfoActivity (1:1 only)
 ├── Search-in-chat action
 └── Mute dialog (Off / 8h / 7d / Always)
 
-NewGroupActivity → GroupInfoActivity ↔ ChatActivity (group mode)
+NewGroupActivity → GroupInfoActivity (mute dialog) ↔ ChatActivity (group mode)
 StatusViewerActivity ↔ ChatActivity (reply prefill)
 ProfilePicViewActivity (full-screen image)
 ```
@@ -423,7 +444,8 @@ ProfilePicViewActivity (full-screen image)
 | `EXTRA_OWNER_ID` / `EXTRA_OWNER_NAME` / `EXTRA_OWNER_PIC` | `StatusViewerActivity` | Status owner identity |
 | `EXTRA_IS_MINE` / `EXTRA_START_INDEX` | `StatusViewerActivity` | Own-status flag and start position |
 | `"phone"` | Login flow | Phone number passed to OTP step |
-| `"userId"` | `SplashActivity` | FCM deep-link sender ID |
+| `"userId"` | `SplashActivity` | 1:1 FCM deep-link sender ID |
+| `EXTRA_GROUP_ID` / `EXTRA_GROUP_NAME` | `SplashActivity`, `ChatActivity` | Group FCM deep-link conversation identity |
 
 ---
 
@@ -436,7 +458,8 @@ ProfilePicViewActivity (full-screen image)
 | `username` | String | Display name, min 3 chars |
 | `usernameLower` | String | Search index |
 | `userId` | String | Firebase Auth UID |
-| `fcmToken` | String? | Updated by `FCMNotificationService` |
+| `fcmToken` | String? | Updated by `FCMNotificationService`, deleted on logout, cleared by functions on stale-token errors |
+| `notifyPreview` | Boolean? | Optional; missing means `true`. Owner-only write; `false` masks push text as `New message` |
 | `profilePic` | String? | Defaults to `profilePics/default_profile_pic.png` |
 | `createdTimestamp` | Timestamp | Account creation |
 | `lastSeenTimestamp` | Timestamp | Presence display |
@@ -525,8 +548,8 @@ Views are stored at `statuses/{ownerId}/items/{statusId}/views/{viewerId}` with 
 ```text
 Firestore
 ├── users/{userId}
-│   ├── username, usernameLower, userId, fcmToken, profilePic,
-│   │   createdTimestamp, lastSeenTimestamp
+│   ├── username, usernameLower, userId, fcmToken, notifyPreview,
+│   │   profilePic, createdTimestamp, lastSeenTimestamp
 │   └── private_data/phone        # exact doc ID "phone", field "phone"
 │
 ├── chatrooms/{chatroomId}
@@ -553,7 +576,7 @@ Firebase Storage
 
 | Area | Guarantee |
 |------|-----------|
-| Users | Any authenticated user may read; only the UID owner may create/update; writes are key-whitelisted so a public `phone` field cannot be reintroduced. No user delete. |
+| Users | Any authenticated user may read; only the UID owner may create/update; writes are key-whitelisted so a public `phone` field cannot be reintroduced. Optional `notifyPreview` must be a boolean and is owner-only. No user delete. |
 | Private phone | Exact `get` allowed for owner or a user sharing a 1-to-1 chatroom (canonical and legacy IDs checked, membership verified). `list: if false`. Writes owner-only. Group membership does not grant access. |
 | Chatrooms | Read/delete only by participants. Create requires exactly two distinct participants, caller included, and canonical sorted ID. Update cannot change `userIds` (legacy reversed IDs tolerated). |
 | 1:1 messages | Parent membership required. Create requires `senderId == auth.uid`, non-null timestamp, string message ≤ 5000. Only the original sender may edit, and only `message` / `editedAt`. Either participant may delete. |
@@ -568,6 +591,18 @@ Firebase Storage
 - All other paths are authenticated-read with no client writes.
 - Tokenized download URLs stored on user documents cannot be revoked by Storage rules alone.
 
+### Cloud Functions (FCM sender)
+
+| Item | Behavior |
+|------|----------|
+| Triggers | `onDocumentCreated` for `chatrooms/{chatroomId}/chats/{messageId}` and `groups/{groupId}/messages/{messageId}`; system messages and messages with no sender are skipped. |
+| Reads per message | One parent document (`chatroom` or `group`) plus one batched `getAll` over member `users` documents. No listeners and no message-history queries. |
+| Recipients | Deduplicated members excluding the sender, system events, and users without `fcmToken`. |
+| Payload | Data-only Android message with `type`, `senderId`, `senderName`, `chatroomId` or `groupId`, `groupName`, `bodyPreview` (max 100 characters), and `messageId`; `android.priority = high`. |
+| Privacy | `notifyPreview === false` produces `bodyPreview = "New message"` for that recipient only; missing field defaults to `true`. |
+| Sending | `sendEach` in batches of 500. Stale tokens are cleared only for `messaging/registration-token-not-registered` or `messaging/invalid-argument`, and only when the stored token still matches. |
+| Runtime | Node 20, plain JavaScript, only `firebase-admin` and `firebase-functions` runtime dependencies. Deploying requires a Blaze project; the assistant never deploys. |
+
 ---
 
 ## Repositories
@@ -575,7 +610,7 @@ Firebase Storage
 | Repository | Responsibility |
 |------------|----------------|
 | `AuthRepository` | Current UID, login state, sign-out, phone auth calls. |
-| `UserRepository` | User CRUD, username search with legacy fallback, last-seen formatting, FCM token updates, private phone lookup. |
+| `UserRepository` | User CRUD, username search with legacy fallback, last-seen formatting, FCM token updates/clear, `notifyPreview` toggle, private phone lookup. |
 | `ChatroomRepository` | Transactional chatroom creation, canonical/legacy resolution, last-message metadata, typing, read receipts, deletion in 450-write batches. |
 | `ChatroomResolver` | Pure, Firebase-free choice of which 1:1 room is authoritative for opening and list merging. |
 | `MessageRepository` | 1:1 message paging, live listener, bounded search, send/edit/delete. |
@@ -607,7 +642,9 @@ Firebase Storage
 | `FirebaseUtil` | Firestore/Firebase helpers. |
 | `ChatroomIdGenerator` | Canonical sorted 1:1 IDs; legacy ID validation. |
 | `ChatListMerger` | Merge/deduplicate/sort chatroom and group rows. |
-| `ChatNotificationPrefs` | Local mute state keyed by sender UID. |
+| `ChatForegroundTracker` | In-memory key of the conversation currently open; suppresses duplicate notifications. |
+| `FcmNotificationPayload` | Pure parser for data-only FCM payloads; derives title, text, mute key, and foreground key. |
+| `ChatNotificationPrefs` | Local mute state keyed by sender UID (1:1) or group ID. |
 | `MuteDurations` | Mute options: Off / 8h / 7d / Always. |
 | `PhoneFormatter` | Phone display formatting for contact info. |
 | `PhoneNumberUtil` | E.164 normalization/validation. |
@@ -651,8 +688,8 @@ App Check source sets:
 
 - Android Studio compatible with AGP `9.4.1` / Gradle `9.9.2`
 - JDK 17 for Gradle (app source/target is Java 11)
-- Node.js **20+** (rules-test packages require it)
-- Firebase CLI for rules deployment/emulator
+- Node.js **20** for Cloud Functions (the rules tests also need Node 20+; local Node 24 emits an `EBADENGINE` warning but tests pass)
+- Firebase CLI for rules/functions deployment and the Firestore emulator
 - A Firebase project with:
   - Phone Authentication enabled
   - Cloud Firestore created
@@ -664,17 +701,33 @@ App Check source sets:
 
 1. Register the Android app with package `com.chatterbox.easychat`.
 2. Place `google-services.json` in `app/`.
-3. Enable **Authentication → Sign-in method → Phone**.
+3. Enable **Authentication → Sign-in method → Phone** and **Cloud Messaging**.
 4. Create Firestore and Storage.
-5. Deploy rules from the repo root:
+5. Put the Firebase project on the **Blaze** plan and set a billing budget/alert before deploying functions.
+6. Install and test the Cloud Functions dependencies (run from the repo root):
 
    ```bash
+   cd functions
+   npm install
+   npm test
+   cd ..
+   ```
+
+7. Deploy from the repo root (user-run only; the assistant does not deploy):
+
+   ```bash
+   firebase deploy --only functions
    firebase deploy --only firestore:rules,storage
    ```
 
-6. For App Check debug builds, add the debug token from logcat in **Firebase Console → App Check → Apps → Manage debug tokens**.
+8. For App Check debug builds, add the debug token from logcat in **Firebase Console → App Check → Apps → Manage debug tokens**.
+9. Read function logs after sending a message:
 
-> Production rules must be deployed after any rules change. Stale rules cause `PERMISSION_DENIED`, especially for group creation and private phone reads.
+   ```bash
+   firebase functions:log
+   ```
+
+> Production rules and functions must be deployed after any related change. Stale rules cause `PERMISSION_DENIED`, especially for group creation and private phone reads; without deployed functions, no push is sent.
 
 ### Build
 
@@ -702,21 +755,28 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 .\gradlew.bat testDebugUnitTest
 ```
 
-Current suite: **173 tests**, 0 failures (20 test classes). Coverage includes models, chatroom ID/resolution, chat list merging, group rules builders, phone formatting, mute durations, time formatting, user repository validation, and view models.
+Current suite: **179 tests**, 0 failures (21 test classes). Coverage includes models, chatroom ID/resolution, chat list merging, group rules builders, phone formatting, mute durations, time formatting, FCM payload parsing/grouping keys, user repository validation, and view models.
 
 ### Firestore rules tests
 
-The Firestore emulator must be running first, and tests must run from the repo root because they read `app/firestore.rules` relative to the working directory.
+Run from the repo root because the tests read `app/firestore.rules` relative to the working directory. The one-shot command starts and stops the emulator automatically:
 
 ```bash
-firebase emulators:start --only firestore
-# in another terminal
+firebase emulators:exec --only firestore --project demo-easychat "npm test"
+```
+
+Current suite: **92 tests** (83 rules + 9 user-search). Coverage includes users, chatrooms, messages, 5000-char limits, public-phone rejection/legacy migration, private-phone contact access, optional `notifyPreview` (valid/spoof/non-member cases), canonical/legacy room IDs, statuses/views, groups/batch atomicity, and username prefix search.
+
+### Cloud Functions unit tests
+
+```bash
+cd functions
 npm test
 ```
 
-Current suite: **87 tests** (78 rules + 9 user-search). Coverage includes users, chatrooms, messages, 5000-char limits, public-phone rejection/legacy migration, private-phone contact access, canonical/legacy room IDs, statuses/views, groups/batch atomicity, and username prefix search.
+Current suite: **15 tests** using Node's built-in `node:test`; no extra test dependency. Coverage includes sender/system skipping, 1:1 and group recipients, missing tokens, missing `notifyPreview`, 100-character truncation, preview masking, 500-message batching, and stale-token error codes.
 
-Only the Firestore emulator is configured in `firebase.json`; the UI is disabled and no Storage/Auth/Functions emulators are configured.
+`firebase.json` declares the Functions emulator on port 5001, but current tests exercise the Firestore rules emulator and pure logic only; no Storage/Auth emulator is configured.
 
 ### Instrumented test
 
@@ -731,6 +791,8 @@ There is 1 instrumented smoke assertion (`ExampleInstrumentedTest`).
 - Phone-auth end-to-end flows (require a real phone number/OTP).
 - Storage rules tests.
 - Full UI flow automation.
+- Live FCM delivery from deployed Cloud Functions (needs deployed functions and two phones).
+- Cloud Functions emulator integration; only pure notification logic is unit-tested.
 
 ---
 
@@ -749,8 +811,10 @@ Both support `--project`, `--service-account`, `--limit`, and local emulator fla
 
 ## Known Limitations & Deferred Work
 
-- **FCM sending is not implemented client-side.** The app registers tokens and displays notifications it receives; sending requires a Cloud Function or another trusted server sender.
+- **FCM sending is server-side only.** The app registers tokens and displays data-only notifications; pushes are sent by `functions/`. Until those functions are deployed on a Blaze project, messages do not generate pushes.
 - **Mute is local-only.** It suppresses notification display on this device; it does not stop delivery or mute other devices.
+- **Preview privacy affects future pushes only.** `notifyPreview = false` masks text in Cloud Function payloads; it does not edit stored messages or notifications already shown.
+- **Push delivery is best-effort.** Function cold starts, FCM quotas, and device battery state can delay or drop notifications; there is no delivery receipt in v1.
 - **In-chat search is bounded.** It searches only the most recent `MessageRepository.PAGE_SIZE` (50) messages and filters client-side; it is not a full-history search.
 - **Phone display is intentionally narrow.** It requires an exact private document and an existing 1-to-1 chatroom; missing data shows `Not available`. Group membership does not grant phone access.
 - **Unread badge caveat.** Unread counts are tracked in chatroom data and shown by the legacy FirebaseUI adapter; the current merged `RecentChatsAdapter` path does not populate the badge.
@@ -759,7 +823,9 @@ Both support `--project`, `--service-account`, `--limit`, and local emulator fla
 - **Group messages are immutable.** No client edit/delete, and group deletion is disabled in v1.
 - **Not implemented:** voice/video calls, block/unblock, per-user clear chat, wallpaper, and media/links/documents browsing.
 - **Chat deletion is batched client-side.** It reads message IDs and deletes in batches of up to 450 writes; very large conversations should move to a recursive Cloud Function.
-- **Automated coverage is partial.** Phone OTP and full UI journeys need manual device testing.
+- **Stale-token cleanup is conservative.** Only `registration-token-not-registered` and `invalid-argument` clear `fcmToken`, and only when the stored token still matches; other send errors are logged, not auto-fixed.
+- **Notification stacking is per conversation on this device.** It groups by `chatroom:<id>` or `group:<id>`; it is not a server-managed inbox with cross-app or cross-device summary state.
+- **Automated coverage is partial.** Phone OTP, live FCM delivery, and full UI journeys need manual device testing.
 
 ---
 
