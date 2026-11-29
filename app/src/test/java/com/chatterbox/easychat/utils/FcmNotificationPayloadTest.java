@@ -21,7 +21,7 @@ public class FcmNotificationPayloadTest {
     }
 
     @Test
-    public void chatPayloadUsesSenderAsTitleAndMutesBySender() {
+    public void chatPayloadUsesSenderAsTitleAndMutesByConversation() {
         FcmNotificationPayload payload = FcmNotificationPayload.from(data(
                 "type", "chat",
                 "senderId", "bob",
@@ -32,7 +32,7 @@ public class FcmNotificationPayloadTest {
 
         assertEquals("Bob", payload.title());
         assertEquals("hello", payload.text());
-        assertEquals("bob", payload.muteKey());
+        assertEquals("alice_bob", payload.muteKey());
         assertEquals("chatroom:alice_bob", payload.foregroundKey());
         assertFalse(payload.isGroup());
     }

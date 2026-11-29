@@ -78,9 +78,12 @@ public final class FcmNotificationPayload {
         return messageId;
     }
 
-    /** Mute is keyed by sender for 1:1 chats and by group id for groups. */
+    /** Mute is keyed by conversation; legacy 1-to-1 payloads fall back to sender id. */
     public String muteKey() {
-        return isGroup() ? groupId : senderId;
+        if (isGroup()) {
+            return groupId;
+        }
+        return chatroomId.isEmpty() ? senderId : chatroomId;
     }
 
     public String foregroundKey() {

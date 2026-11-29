@@ -16,6 +16,16 @@ public class TimeFormatUtilsTest {
     private static final Locale US = Locale.US;
 
     @Test
+    public void formatDuration_formatsVoiceLengths() {
+        assertEquals("0:00", TimeFormatUtils.formatDuration(0));
+        assertEquals("0:07", TimeFormatUtils.formatDuration(7_000));
+        assertEquals("1:05", TimeFormatUtils.formatDuration(65_000));
+        assertEquals("12:09", TimeFormatUtils.formatDuration(729_000));
+        assertEquals("1:00:05", TimeFormatUtils.formatDuration(3_605_000));
+        assertEquals("0:00", TimeFormatUtils.formatDuration(-1));
+    }
+
+    @Test
     public void formatTime_usesTwelveHourClockWithLowercaseMeridiem() {
         assertEquals("11:27 pm", TimeFormatUtils.formatTime(at(2026, 11, 27, 23, 27), UTC, US));
         assertEquals("9:06 am", TimeFormatUtils.formatTime(at(2026, 11, 27, 9, 6), UTC, US));

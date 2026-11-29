@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.OtpErrorMessages;
 import com.chatterbox.easychat.utils.PhoneNumberUtil;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
@@ -225,6 +226,8 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
                             public void onCodeAutoRetrievalTimeOut(@NonNull String s) {
                                 super.onCodeAutoRetrievalTimeOut(s);
                                 Log.d(TAG, "onCodeAutoRetrievalTimeOut");
+                                AndroidUtil.showToast(LoginOtpActivity.this,
+                                        R.string.otp_error_expired_code);
                             }
                         });
 
@@ -235,7 +238,7 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
         }
     }
 
-    private String getFirebaseErrorCode(FirebaseException e) {
+    private String getFirebaseErrorCode(Exception e) {
         if (e instanceof FirebaseAuthException) {
             String code = ((FirebaseAuthException) e).getErrorCode();
             return code != null ? code : "n/a";
@@ -244,34 +247,9 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
     }
 
     private String getVerificationErrorMessage(FirebaseException e) {
-        String code = getFirebaseErrorCode(e);
         String msg = e.getMessage();
-        String details = (code != null ? code : "") + " " + (msg != null ? msg : "");
-
-        if (details.contains("17028") || details.contains("APP_NOT_AUTHORIZED")
-                || details.contains("app-not-authorized")) {
-            return getString(R.string.otp_error_app_not_authorized);
-        }
-        if (details.contains("17006") || details.contains("OPERATION_NOT_ALLOWED")
-                || details.contains("operation-not-allowed")) {
-            return getString(R.string.otp_error_operation_not_allowed);
-        }
-        if (details.contains("INVALID_PHONE_NUMBER") || details.contains("invalid-phone-number")) {
-            return getString(R.string.otp_error_invalid_phone);
-        }
-        if (details.contains("QUOTA_EXCEEDED") || details.contains("quota-exceeded")) {
-            return getString(R.string.otp_error_quota);
-        }
-        if (details.contains("TOO_MANY_ATTEMPTS") || details.contains("too-many-attempts")) {
-            return getString(R.string.otp_error_too_many_attempts);
-        }
-        if (details.contains("RECAPTCHA") || details.contains("recaptcha")
-                || details.contains("CAPTCHA")) {
-            return getString(R.string.otp_error_recaptcha);
-        }
-
-        return getString(R.string.otp_error_failed,
-                msg != null ? msg : e.getClass().getSimpleName());
+        String details = getFirebaseErrorCode(e) + " " + (msg != null ? msg : "");
+        return getString(OtpErrorMessages.verification(details));
     }
 
     private void applyDigitSpacing(Editable text) {
@@ -325,32 +303,15 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
     }
 
     private String getSignInErrorMessage(Exception e) {
-        if (e == null) return "OTP verification failed";
-
-        String msg = e.getMessage();
-        if (msg != null) {
-            if (msg.contains("INVALID_VERIFICATION_CODE") || msg.contains("invalid-verification-code")) {
-                return "Invalid OTP. Please check the code and try again.";
-            }
-            if (msg.contains("CODE_EXPIRED") || msg.contains("code-expired")) {
-                return "OTP expired. Please request a new code.";
-            }
-            if (msg.contains("SESSION_EXPIRED") || msg.contains("session-expired")) {
-                return "Session expired. Please request OTP again.";
-            }
-            if (msg.contains("INVALID_VERIFICATION_ID") || msg.contains("invalid-verification-id")) {
-                return "Invalid session. Please request OTP again.";
-            }
-            if (msg.contains("CREDENTIAL_ALREADY_IN_USE") || msg.contains("credential-already-in-use")) {
-                return "This code has already been used. Request a new OTP.";
-            }
+        if (e == null) {
+            return getString(R.string.otp_error_verification_failed);
         }
-
+        String details = getFirebaseErrorCode(e) + " "
+                + (e.getMessage() != null ? e.getMessage() : "");
         if (e instanceof FirebaseAuthInvalidCredentialsException) {
-            return "Invalid OTP. Please check the code and try again.";
+            details += " invalid-credentials";
         }
-
-        return "OTP verification failed: " + e.getMessage();
+        return getString(OtpErrorMessages.signIn(details));
     }
 
     @Override

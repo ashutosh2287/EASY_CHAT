@@ -17,16 +17,20 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.adapter.CommonGroupsAdapter;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.BlockedUsersRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
+import com.chatterbox.easychat.repository.ReportRepository;
+import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.AvatarResolver;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
 import com.chatterbox.easychat.utils.MuteDurations;
+import com.chatterbox.easychat.utils.SafetyDialogs;
 import com.chatterbox.easychat.utils.PhoneFormatter;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
@@ -57,6 +61,8 @@ public class ContactInfoActivity extends BaseActivity {
 
     private final UserRepository userRepository = new UserRepository();
     private final GroupRepository groupRepository = new GroupRepository();
+    private final BlockedUsersRepository blockedUsers = new BlockedUsersRepository();
+    private final ReportRepository reportRepository = new ReportRepository();
 
     private ImageView avatar;
     private TextView nameText;
@@ -64,6 +70,7 @@ public class ContactInfoActivity extends BaseActivity {
     private TextView phoneText;
     private TextView phoneHintText;
     private ImageButton copyPhoneButton;
+    private TextView blockActionText;
     private ImageView muteIcon;
     private TextView muteStatusText;
     private ProgressBar commonGroupsProgress;
@@ -95,6 +102,7 @@ public class ContactInfoActivity extends BaseActivity {
                 ? getString(R.string.group_unknown_member) : otherUsername);
         setupActions();
         loadContact();
+        loadLastSeen();
         loadPhone();
         loadCommonGroups();
         refreshMuteState();
@@ -107,6 +115,7 @@ public class ContactInfoActivity extends BaseActivity {
         phoneText = findViewById(R.id.contact_phone_text);
         phoneHintText = findViewById(R.id.phone_hint_text);
         copyPhoneButton = findViewById(R.id.copy_phone_button);
+        blockActionText = findViewById(R.id.block_action_text);
         muteIcon = findViewById(R.id.mute_icon);
         muteStatusText = findViewById(R.id.mute_status_text);
         commonGroupsProgress = findViewById(R.id.common_groups_progress);
@@ -126,16 +135,38 @@ public class ContactInfoActivity extends BaseActivity {
         searchAction.setOnClickListener(v -> openSearch());
 
         avatar.setOnClickListener(v -> {
-            if (profilePicUrl == null || profilePicUrl.isEmpty()) {
-                return;
-            }
             Intent intent = new Intent(this, ProfilePicViewActivity.class);
+            intent.putExtra("uid", otherUserId);
             intent.putExtra("imgUrl", profilePicUrl);
             startActivity(intent);
         });
 
         copyPhoneButton.setOnClickListener(v -> copyPhone());
         findViewById(R.id.mute_row).setOnClickListener(v -> showMuteDialog());
+        findViewById(R.id.block_row).setOnClickListener(v -> SafetyDialogs.showBlockDialog(
+                this, blockedUsers, otherUserId, otherUsername, this::refreshBlockState));
+        findViewById(R.id.report_row).setOnClickListener(v -> SafetyDialogs.showReportDialog(
+                this, reportRepository, blockedUsers, otherUserId, otherUsername,
+                chatroomId, null, null, null));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        blockedUsers.start(blocked -> refreshBlockState());
+    }
+
+    @Override
+    protected void onStop() {
+        blockedUsers.stop();
+        super.onStop();
+    }
+
+    private void refreshBlockState() {
+        if (blockActionText != null) {
+            blockActionText.setText(blockedUsers.isBlocked(otherUserId)
+                    ? R.string.unblock : R.string.block);
+        }
     }
 
     private void loadContact() {
@@ -153,25 +184,22 @@ public class ContactInfoActivity extends BaseActivity {
                     otherUsername = user.getUsername();
                     nameText.setText(otherUsername);
                 }
-                String status = UserRepository.formatLastSeen(user);
-                statusText.setText(status == null ? "" : status);
                 profilePicUrl = user.getProfilePic();
                 loadAvatar();
             }
         });
     }
 
+    private void loadLastSeen() {
+        new PresenceRepository().getLastSeen(otherUserId, task -> {
+            String status = UserRepository.formatLastSeen(
+                    task.isSuccessful() ? task.getResult() : null);
+            statusText.setText(status == null ? "" : status);
+        });
+    }
+
     private void loadAvatar() {
-        if (profilePicUrl == null || profilePicUrl.isEmpty()) {
-            avatar.setImageResource(R.drawable.ic_person_placeholder);
-            return;
-        }
-        Glide.with(avatar)
-                .load(profilePicUrl)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person_placeholder)
-                .error(R.drawable.ic_person_placeholder)
-                .into(avatar);
+        AvatarResolver.load(avatar, otherUserId, R.drawable.ic_person_placeholder);
     }
 
     private void loadPhone() {
@@ -305,11 +333,12 @@ public class ContactInfoActivity extends BaseActivity {
                             break;
                     }
                     long expiry = MuteDurations.expiryMillis(choice, System.currentTimeMillis());
+                    String conversationId = chatroomId == null ? otherUserId : chatroomId;
                     if (expiry == 0L) {
-                        ChatNotificationPrefs.unmute(this, otherUserId);
+                        ChatNotificationPrefs.unmute(this, conversationId, otherUserId);
                         AndroidUtil.showToast(this, R.string.notifications_unmuted);
                     } else {
-                        ChatNotificationPrefs.mute(this, otherUserId, expiry);
+                        ChatNotificationPrefs.mute(this, conversationId, otherUserId, expiry);
                         AndroidUtil.showToast(this, R.string.notifications_muted);
                     }
                     refreshMuteState();
@@ -318,7 +347,8 @@ public class ContactInfoActivity extends BaseActivity {
     }
 
     private void refreshMuteState() {
-        boolean muted = ChatNotificationPrefs.isMuted(this, otherUserId);
+        String conversationId = chatroomId == null ? otherUserId : chatroomId;
+        boolean muted = ChatNotificationPrefs.isMutedCached(this, conversationId, otherUserId);
         muteIcon.setImageResource(muted
                 ? R.drawable.ic_notifications_off : R.drawable.ic_notifications);
         muteStatusText.setText(muted

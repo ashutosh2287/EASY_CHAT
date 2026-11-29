@@ -45,13 +45,17 @@ function previewFor(text, messageType) {
 }
 
 /** The single place that decides whether a recipient may be notified. */
-function isNotifiable(sender, recipient, chatMeta) {
+function isNotifiable(sender, recipient, chatMeta, blocksSender = false) {
   const from = asString(sender);
   const to = asString(recipient);
   if (!from || !to || from === to) {
     return false;
   }
   if (chatMeta && (chatMeta.system === true || chatMeta.type === "system")) {
+    return false;
+  }
+  // A block is invisible to the sender: the write succeeds, only the push stops.
+  if (blocksSender === true) {
     return false;
   }
   return true;
@@ -76,11 +80,11 @@ function buildRecipients({
     }
     seen.add(uid);
 
-    if (!isNotifiable(senderId, uid, meta)) {
+    const pref = prefs[uid] || {};
+    if (!isNotifiable(senderId, uid, meta, pref.blocksSender === true)) {
       continue;
     }
 
-    const pref = prefs[uid] || {};
     const token = asString(pref.token);
     if (!token) {
       continue;
@@ -153,7 +157,16 @@ function isInvalidTokenError(error) {
   return Boolean(error && INVALID_TOKEN_CODES.has(error.code));
 }
 
+/**
+ * notifyPreview lives in users/{uid}/settings/privacy, never the public user doc.
+ * A missing privacy doc (or flag) keeps the legacy default: previews are on.
+ */
+function notifyPreviewFromPrivacy(privacy) {
+  return !privacy || privacy.notifyPreview !== false;
+}
+
 module.exports = {
+  notifyPreviewFromPrivacy,
   DEFAULT_PREVIEW,
   MAX_BATCH_SIZE,
   MAX_PREVIEW_LENGTH,

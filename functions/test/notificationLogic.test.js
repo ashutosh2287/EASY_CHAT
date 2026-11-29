@@ -17,6 +17,10 @@ describe("isNotifiable", () => {
   test("allows a distinct recipient", () => {
     assert.equal(logic.isNotifiable("alice", "bob", { type: "chat" }), true);
   });
+
+  test("suppresses a recipient who blocked the sender", () => {
+    assert.equal(logic.isNotifiable("alice", "bob", { type: "chat" }, true), false);
+  });
 });
 
 describe("buildRecipients", () => {
@@ -83,6 +87,20 @@ describe("buildRecipients", () => {
     });
 
     assert.equal(recipients[0].notifyPreview, true);
+  });
+
+  test("blocked recipient is skipped while other recipients stay", () => {
+    const recipients = logic.buildRecipients({
+      type: "group",
+      senderId: "alice",
+      members: ["bob", "carol"],
+      userPrefs: {
+        bob: { token: "token-bob", blocksSender: true },
+        carol: { token: "token-carol", blocksSender: false },
+      },
+    });
+
+    assert.deepEqual(recipients.map((recipient) => recipient.uid), ["carol"]);
   });
 });
 
@@ -157,6 +175,22 @@ describe("buildMessages", () => {
     assert.equal(messages[1].data.bodyPreview, "secret");
     assert.equal(messages[0].android.priority, "high");
     assert.equal(messages[0].notification, undefined);
+  });
+});
+
+describe("notifyPreviewFromPrivacy", () => {
+  test("missing privacy doc keeps previews enabled", () => {
+    assert.equal(logic.notifyPreviewFromPrivacy(null), true);
+    assert.equal(logic.notifyPreviewFromPrivacy(undefined), true);
+  });
+
+  test("missing flag keeps previews enabled", () => {
+    assert.equal(logic.notifyPreviewFromPrivacy({}), true);
+  });
+
+  test("honours an explicit opt-out from the privacy doc", () => {
+    assert.equal(logic.notifyPreviewFromPrivacy({ notifyPreview: false }), false);
+    assert.equal(logic.notifyPreviewFromPrivacy({ notifyPreview: true }), true);
   });
 });
 

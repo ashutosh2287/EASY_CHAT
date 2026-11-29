@@ -1,0 +1,283 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/spacing_2"
+    android:paddingTop="@dimen/spacing_1"
+    android:paddingEnd="@dimen/spacing_2"
+    android:paddingBottom="@dimen/spacing_1">
+
+    <LinearLayout
+        android:id="@+id/left_image_layout"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/left_reply_card"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/spacing_1"
+            android:background="?attr/colorPrimaryContainer"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/spacing_1"
+            android:paddingBottom="@dimen/spacing_1"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="3dp"
+                android:layout_height="match_parent"
+                android:background="?attr/colorPrimary" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_2"
+                android:layout_marginEnd="@dimen/spacing_2"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/left_reply_sender"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="220dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnPrimaryContainer"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/left_reply_preview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="220dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnPrimaryContainer" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/left_image_forwarded"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:text="@string/forwarded"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMeta"
+            android:textColor="?attr/chatBubbleReceivedText"
+            android:alpha="0.65"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/left_chat_image"
+            android:layout_width="@dimen/chat_bubble_max_width"
+            android:layout_height="@dimen/chat_image_min_height"
+            android:background="?attr/colorSurfaceVariant"
+            android:contentDescription="@string/chat_image"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/left_image_caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_1"
+            android:maxWidth="@dimen/chat_bubble_max_width"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMessage"
+            android:textColor="?attr/chatBubbleReceivedText"
+            android:visibility="gone"
+            tools:text="Caption" />
+
+        <TextView
+            android:id="@+id/left_image_reactions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start"
+            android:layout_marginTop="@dimen/spacing_1"
+            android:background="@drawable/chat_date_chip_bg"
+            android:paddingStart="@dimen/spacing_2"
+            android:paddingTop="@dimen/spacing_1"
+            android:paddingEnd="@dimen/spacing_2"
+            android:paddingBottom="@dimen/spacing_1"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMeta"
+            android:textColor="?attr/chatBubbleReceivedText"
+            android:visibility="gone"
+            tools:text="👍 1" />
+
+        <TextView
+            android:id="@+id/left_image_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMeta"
+            android:textColor="?attr/chatBubbleReceivedText"
+            android:alpha="0.65"
+            android:visibility="gone"
+            tools:text="12:34" />
+
+    </LinearLayout>
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/right_image_layout"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/right_reply_card"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/spacing_1"
+            android:background="?attr/colorPrimaryContainer"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="horizontal"
+            android:paddingTop="@dimen/spacing_1"
+            android:paddingBottom="@dimen/spacing_1"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="3dp"
+                android:layout_height="match_parent"
+                android:background="?attr/colorPrimary" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_2"
+                android:layout_marginEnd="@dimen/spacing_2"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/right_reply_sender"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="220dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnPrimaryContainer"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/right_reply_preview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="220dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnPrimaryContainer" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/right_image_forwarded"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="2dp"
+            android:text="@string/forwarded"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMeta"
+            android:textColor="?attr/chatBubbleSentText"
+            android:alpha="0.7"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/right_chat_image"
+            android:layout_width="@dimen/chat_bubble_max_width"
+            android:layout_height="@dimen/chat_image_min_height"
+            android:background="?attr/colorSurfaceVariant"
+            android:contentDescription="@string/chat_image"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/right_image_caption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_1"
+            android:maxWidth="@dimen/chat_bubble_max_width"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMessage"
+            android:textColor="?attr/chatBubbleSentText"
+            android:visibility="gone"
+            tools:text="Caption" />
+
+        <ProgressBar
+            android:id="@+id/right_image_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_1"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/right_image_cancel"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="end"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cancel_upload"
+            android:src="@drawable/ic_close"
+            android:visibility="gone"
+            app:tint="?attr/colorOnSurfaceVariant" />
+
+        <TextView
+            android:id="@+id/right_image_retry"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_gravity="end"
+            android:gravity="center_vertical"
+            android:minWidth="48dp"
+            android:text="@string/retry"
+            android:textColor="?attr/colorPrimary"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/right_image_reactions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="@dimen/spacing_1"
+            android:background="@drawable/chat_date_chip_bg"
+            android:paddingStart="@dimen/spacing_2"
+            android:paddingTop="@dimen/spacing_1"
+            android:paddingEnd="@dimen/spacing_2"
+            android:paddingBottom="@dimen/spacing_1"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMeta"
+            android:textColor="?attr/chatBubbleSentText"
+            android:visibility="gone"
+            tools:text="👍 1" />
+
+        <TextView
+            android:id="@+id/right_image_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:textAppearance="?attr/textAppearanceEasyChatChatMeta"
+            android:textColor="?attr/chatBubbleSentText"
+            android:alpha="0.7"
+            android:visibility="gone"
+            tools:text="12:34" />
+
+    </LinearLayout>
+
+</LinearLayout>

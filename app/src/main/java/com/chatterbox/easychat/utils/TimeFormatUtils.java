@@ -22,6 +22,18 @@ public final class TimeFormatUtils {
     private TimeFormatUtils() {
     }
 
+    /** Voice/audio length as m:ss (or h:mm:ss). Negative values render as 0:00. */
+    public static String formatDuration(long durationMs) {
+        long totalSeconds = Math.max(0, durationMs) / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
+        String secondsPart = String.format(Locale.getDefault(), "%02d", seconds);
+        return hours > 0
+                ? String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
+                : minutes + ":" + secondsPart;
+    }
+
     /** 12-hour clock with a lowercase am/pm marker, e.g. "11:27 pm". */
     public static String formatTime(Timestamp timestamp) {
         if (timestamp == null) {

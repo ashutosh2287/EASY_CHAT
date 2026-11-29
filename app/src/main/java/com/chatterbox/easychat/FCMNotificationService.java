@@ -39,7 +39,8 @@ public class FCMNotificationService extends FirebaseMessagingService {
 
         FcmNotificationPayload payload = FcmNotificationPayload.from(remoteMessage.getData());
         if (payload != null) {
-            if (suppressed(payload.muteKey(), payload.foregroundKey())) {
+            String legacyKey = payload.isGroup() ? payload.getGroupId() : payload.getSenderId();
+            if (suppressed(payload.muteKey(), legacyKey, payload.foregroundKey())) {
                 return;
             }
             Intent intent = new Intent(this, SplashActivity.class);
@@ -69,7 +70,7 @@ public class FCMNotificationService extends FirebaseMessagingService {
         if (title == null && body == null) {
             return;
         }
-        if (suppressed(userId, null)) {
+        if (suppressed(userId, userId, null)) {
             return;
         }
 
@@ -101,8 +102,8 @@ public class FCMNotificationService extends FirebaseMessagingService {
         }
     }
 
-    private boolean suppressed(String muteKey, String foregroundKey) {
-        if (ChatNotificationPrefs.isMuted(this, muteKey)) {
+    private boolean suppressed(String muteKey, String legacyKey, String foregroundKey) {
+        if (ChatNotificationPrefs.isMuted(this, muteKey, legacyKey)) {
             Log.i(TAG, "Notification suppressed because this conversation is muted");
             return true;
         }

@@ -1,0 +1,45 @@
+EasyChat Privacy Policy
+Last updated: 28 November 2026
+
+EasyChat is a personal messaging app. This policy explains what data the app stores in Firebase and what happens when you delete your account.
+
+DATA WE STORE
+
+- Account: your phone number (Firebase Authentication and a private Firestore document), display username, and profile photo if you upload one.
+- Messages: 1:1 and group messages, including photo paths and captions, in Cloud Firestore. Message photos are stored in Firebase Storage.
+- Statuses: text statuses you post; they expire after 24 hours. View markers record who saw a status.
+- Device token: an FCM token used only to deliver push notifications. You can hide message text from previews in Profile.
+- Safety records: your block list and reports you submit. Reports are write-only for clients and reviewed by the app owner.
+
+Public user documents stay readable so username search works. Turn off "Message preview" in Profile to mask text in future push notifications.
+
+HOW WE USE DATA
+
+We use this data only to run the app: sign you in, deliver messages and notifications, show profiles/statuses, and enforce safety features. We do not sell data and we do not run advertising or analytics SDKs.
+
+RETENTION AND DELETION
+
+- Statuses expire after 24 hours; you can delete your own sooner.
+- Deleting a chat removes that conversation for its participants.
+- Delete account in Profile permanently removes your Auth account, profile, phone record, block list, reports, statuses, status views, and profile photo.
+- Shared conversations are kept for other participants, but messages you authored become "Account deleted". Deleting them entirely would erase other people's history. Already-issued Storage download URLs cannot be revoked by rules; the profile photo object itself is deleted.
+
+Deletion requires a recent sign-in. If you see that message, sign out and sign in again before retrying.
+
+THIRD PARTIES
+
+Firebase (Google) provides Authentication, Firestore, Storage, Cloud Functions, and Cloud Messaging. Their privacy terms apply to those services.
+
+YOUR CHOICES
+
+- Turn off notification previews in Profile.
+- Block or report users from contact info, group members, or a message.
+- Delete individual chats/statuses, or delete your whole account from Profile.
+
+CONTACT
+
+Questions: developer listed in the app (Ashutosh Anand).
+
+CHANGES
+
+Policy changes will be published in the app and in this repository. Continued use after a change means you accept the updated policy.

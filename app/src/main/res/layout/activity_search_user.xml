@@ -67,11 +67,21 @@
         </com.google.android.material.textfield.TextInputLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/invite_link_btn"
+        style="@style/Widget.EasyChat.Button.Text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/search_card"
+        android:layout_marginStart="16dp"
+        android:text="@string/have_invite_link"
+        android:textAllCaps="false" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/search_user_recycler_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_below="@id/search_card"
+        android:layout_below="@id/invite_link_btn"
         android:clipToPadding="false"
         android:padding="8dp" />
 
@@ -79,7 +89,7 @@
         android:id="@+id/loading_state"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@id/search_card"
+        android:layout_below="@id/invite_link_btn"
         android:layout_centerHorizontal="true"
         android:layout_marginTop="48dp"
         android:indeterminateTint="?attr/colorPrimary"
@@ -89,7 +99,7 @@
         android:id="@+id/error_state"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_below="@id/search_card"
+        android:layout_below="@id/invite_link_btn"
         android:layout_margin="32dp"
         android:gravity="center"
         android:orientation="vertical"
@@ -116,7 +126,7 @@
         android:id="@+id/empty_state"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_below="@id/search_card"
+        android:layout_below="@id/invite_link_btn"
         android:gravity="center"
         android:orientation="vertical"
         android:padding="32dp"

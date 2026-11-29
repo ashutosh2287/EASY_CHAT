@@ -3,14 +3,127 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Only statuses are block-aware. Public user docs stay readable so user
+    // search and list queries keep working (see tests/users-read-query.test.js).
+    function hasBlocked(ownerId, viewerId) {
+      return viewerId != ownerId
+             && exists(/databases/$(database)/documents/users/$(ownerId)/blocked/$(viewerId));
+    }
+
+    // Privacy settings are owner-only; missing documents keep the safe defaults.
+    function privacySetting(uid, key, fallback) {
+      let p = /databases/$(database)/documents/users/$(uid)/settings/privacy;
+      return exists(p) ? get(p).data.get(key, fallback) : fallback;
+    }
+
+    function readReceiptsEnabled(uid) {
+      return privacySetting(uid, 'readReceipts', true);
+    }
+
+    // "Contacts" means a shared 1-to-1 chatroom, canonical or legacy reversed id.
+    function sharesOneToOneChat(a, b) {
+      return (
+        exists(/databases/$(database)/documents/chatrooms/$(a + '_' + b))
+        && get(/databases/$(database)/documents/chatrooms/$(a + '_' + b)).data.userIds != null
+        && get(/databases/$(database)/documents/chatrooms/$(a + '_' + b)).data.userIds.hasAll([a, b])
+      ) || (
+        exists(/databases/$(database)/documents/chatrooms/$(b + '_' + a))
+        && get(/databases/$(database)/documents/chatrooms/$(b + '_' + a)).data.userIds != null
+        && get(/databases/$(database)/documents/chatrooms/$(b + '_' + a)).data.userIds.hasAll([a, b])
+      );
+    }
+
+    function privacyAudienceAllows(owner, viewer, audience, allowedUids, everyoneAllowed) {
+      return owner == viewer
+             || (!hasBlocked(owner, viewer) && (
+                  (audience == 'contacts' && sharesOneToOneChat(owner, viewer))
+                  || (everyoneAllowed && audience == 'everyone')
+                  || (allowedUids != null && audience == 'selected'
+                      && allowedUids.hasAny([viewer]))
+                  || (allowedUids != null && audience == 'except'
+                      && !allowedUids.hasAny([viewer]))
+                ));
+    }
+
+    // Replies carry only a bounded quote snapshot, never a copy of the full message.
+    function validReplyTo(reply) {
+      return reply is map
+             && reply.keys().hasAll([
+                  'messageId', 'senderId', 'senderName', 'preview', 'type'
+                ])
+             && reply.keys().hasOnly([
+                  'messageId', 'senderId', 'senderName', 'preview', 'type'
+                ])
+             && reply.messageId is string && reply.messageId.size() > 0
+             && reply.messageId.size() <= 128
+             && reply.senderId is string && reply.senderId.size() > 0
+             && reply.senderId.size() <= 128
+             && reply.senderName is string && reply.senderName.size() > 0
+             && reply.senderName.size() <= 50
+             && reply.preview is string && reply.preview.size() <= 100
+             && reply.type in ['text', 'image', 'voice'];
+    }
+
+    // Link previews are fetched by the sender only. Store the rendered result,
+    // never a receiver-populated map or an unbounded URL/image field.
+    function validLinkPreview(preview) {
+      return preview is map
+             && preview.keys().hasAll(['url', 'title', 'siteName'])
+             && preview.keys().hasOnly(['url', 'title', 'siteName', 'imageUrl'])
+             && preview.url is string
+             && preview.url.size() > 0
+             && preview.url.size() <= 500
+             && preview.url.matches('https://.*')
+             && preview.title is string
+             && preview.title.size() > 0
+             && preview.title.size() <= 120
+             && preview.siteName is string
+             && preview.siteName.size() > 0
+             && preview.siteName.size() <= 60
+             && (!preview.keys().hasAny(['imageUrl'])
+                 || (preview.imageUrl is string
+                     && preview.imageUrl.size() > 0
+                     && preview.imageUrl.size() <= 500
+                     && preview.imageUrl.matches('https://.*')));
+    }
+
+    // Reactions are a bounded map of uid -> emoji; a writer may only touch their own key.
+    function validReactionEmoji(emoji) {
+      return emoji in ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    }
+
+    function reactionMapBefore(data) {
+      return data.keys().hasAny(['reactions']) && data.reactions is map
+             ? data.reactions : {};
+    }
+
+    function validReactionUpdate() {
+      let uid = request.auth.uid;
+      let before = resource.data;
+      let after = request.resource.data;
+      return request.auth != null
+             && (!resource.data.keys().hasAny(['type']) || resource.data.type != 'deleted')
+             && after.diff(before).affectedKeys().hasOnly(['reactions'])
+             && after.keys().hasAny(['reactions'])
+             && after.reactions is map
+             && after.reactions.size() <= 50
+             && reactionMapBefore(before).diff(after.reactions).affectedKeys().hasOnly([uid])
+             && (!after.reactions.keys().hasAny([uid])
+                 || validReactionEmoji(after.reactions.get(uid, null)));
+    }
+
     // ==============================
     // Users
     // ==============================
     match /users/{userId} {
-      // Notify-preview is optional so legacy documents without it keep working.
-      function notifyPreviewIsValid() {
-        return !('notifyPreview' in request.resource.data)
-               || request.resource.data.notifyPreview is bool;
+      // Privacy flags are optional so legacy documents without them keep working.
+      function previewFlagsAreValid() {
+        return (!('notifyPreview' in request.resource.data)
+                || request.resource.data.notifyPreview is bool)
+               && (!('generateLinkPreviews' in request.resource.data)
+                   || request.resource.data.generateLinkPreviews is bool)
+               && (!('usernameDiscoverable' in request.resource.data)
+                   || request.resource.data.usernameDiscoverable is bool);
       }
 
       // Create: only the owner, and only known public profile fields. Sensitive
@@ -20,9 +133,9 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly([
                          'username', 'usernameLower', 'profilePic', 'fcmToken',
                          'userId', 'createdTimestamp', 'lastSeenTimestamp',
-                         'notifyPreview'
+                         'notifyPreview', 'generateLinkPreviews', 'usernameDiscoverable'
                        ])
-                    && notifyPreviewIsValid();
+                    && previewFlagsAreValid();
 
       // Update: owner may change profile fields, but cannot add arbitrary keys
       // (e.g. reintroduce a public `phone` field) or overwrite membership data.
@@ -31,14 +144,277 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly([
                          'username', 'usernameLower', 'profilePic', 'fcmToken',
                          'userId', 'createdTimestamp', 'lastSeenTimestamp',
-                         'notifyPreview'
+                         'notifyPreview', 'generateLinkPreviews', 'usernameDiscoverable'
                        ])
-                    && notifyPreviewIsValid();
+                    && previewFlagsAreValid();
 
       allow delete: if false;
 
-      // Readable by any authenticated user (needed for search/chat lists).
-      allow read: if request.auth != null;
+      // Direct UID lookups stay possible; list/search only exposes discoverable users.
+      // Legacy docs without the flag stay discoverable until the migration backfills them.
+      allow get: if request.auth != null;
+      allow list: if request.auth != null
+                  && (!resource.data.keys().hasAny(['usernameDiscoverable'])
+                      || resource.data.usernameDiscoverable == true)
+                  && request.query.limit <= 20;
+
+      // Block list: only the owner may see or change it. The blocked person gets
+      // no error and no label; their messages remain writable but are hidden
+      // client-side and suppressed in push notifications.
+      match /blocked/{blockedUid} {
+        function validBlock() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['blockedUid', 'createdAt'])
+                 && d.blockedUid == blockedUid
+                 && d.blockedUid != userId
+                 && d.createdAt == request.time;
+        }
+
+        allow get, list: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null
+                      && request.auth.uid == userId
+                      && validBlock();
+        allow update: if false;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Per-user chat organisation: pin/archive/mute one conversation. Only the
+      // owner may read or write, with a fixed four-field shape and bounded ids.
+      match /chatPrefs/{prefId} {
+        function validChatPref() {
+          let d = request.resource.data;
+          return prefId is string
+                 && prefId.size() > 0
+                 && prefId.size() <= 128
+                 && d.keys().hasAll(['pinned', 'archived', 'updatedAt'])
+                 && d.keys().hasOnly(['pinned', 'archived', 'mutedUntil', 'updatedAt'])
+                 && d.pinned is bool
+                 && d.archived is bool
+                 && (!d.keys().hasAny(['mutedUntil'])
+                     || d.mutedUntil == null
+                     || d.mutedUntil is timestamp)
+                 && d.updatedAt == request.time;
+        }
+
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && validChatPref();
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // ==============================
+      // Privacy settings and protected profile values
+      // ==============================
+      match /settings/privacy {
+        function validPrivacy() {
+          let d = request.resource.data;
+          return d.keys().hasAll([
+                   'lastSeen', 'profilePhoto', 'status', 'statusUids', 'readReceipts',
+                   'addToGroups', 'findByUsername', 'linkPreviews', 'notifyPreview', 'updatedAt'
+                 ])
+                 && d.keys().hasOnly([
+                   'lastSeen', 'profilePhoto', 'status', 'statusUids', 'readReceipts',
+                   'addToGroups', 'findByUsername', 'linkPreviews', 'notifyPreview', 'updatedAt'
+                 ])
+                 && d.lastSeen in ['everyone', 'contacts', 'nobody']
+                 && d.profilePhoto in ['everyone', 'contacts', 'nobody']
+                 && d.status in ['contacts', 'selected', 'except']
+                 && d.statusUids is list
+                 && d.statusUids.size() <= 50
+                 && d.statusUids.toSet().size() == d.statusUids.size()
+                 && d.readReceipts is bool
+                 && d.addToGroups in ['everyone', 'contacts']
+                 && d.findByUsername in ['everyone', 'nobody']
+                 && d.linkPreviews is bool
+                 && d.notifyPreview is bool
+                 && d.updatedAt == request.time;
+        }
+
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && validPrivacy();
+        allow delete: if false;
+      }
+
+      match /private_data/presence {
+        function readable() {
+          let audience = privacySetting(userId, 'lastSeen', 'contacts');
+          return privacyAudienceAllows(userId, request.auth.uid, audience, null, true);
+        }
+
+        allow get: if request.auth != null && readable();
+        allow list: if false;
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && request.resource.data.keys().hasOnly(['lastSeenTimestamp', 'updatedAt'])
+                              && request.resource.data.lastSeenTimestamp is timestamp
+                              && request.resource.data.updatedAt == request.time;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /private_data/profilePhoto {
+        function readable() {
+          let audience = privacySetting(userId, 'profilePhoto', 'contacts');
+          return privacyAudienceAllows(userId, request.auth.uid, audience, null, true);
+        }
+
+        allow get: if request.auth != null && readable();
+        allow list: if false;
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && request.resource.data.keys().hasOnly(['storagePath', 'updatedAt'])
+                              && request.resource.data.storagePath is string
+                              && request.resource.data.storagePath.size() > 0
+                              && request.resource.data.storagePath.size() <= 500
+                              && request.resource.data.updatedAt == request.time;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /readReceipts/{chatId} {
+        allow list: if request.auth != null && request.auth.uid == userId;
+        allow get: if request.auth != null && (
+                     request.auth.uid == userId
+                     || (readReceiptsEnabled(request.auth.uid)
+                         && readReceiptsEnabled(userId)
+                         && sharesOneToOneChat(userId, request.auth.uid)
+                         && !hasBlocked(userId, request.auth.uid))
+                   );
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && readReceiptsEnabled(userId)
+                              && chatId.size() > 0
+                              && chatId.size() <= 128
+                              && request.resource.data.keys().hasOnly(['readAt'])
+                              && request.resource.data.readAt is timestamp;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /typing/{chatId} {
+        allow list: if request.auth != null && request.auth.uid == userId;
+        allow get: if request.auth != null && (
+                     request.auth.uid == userId
+                     || (readReceiptsEnabled(request.auth.uid)
+                         && readReceiptsEnabled(userId)
+                         && sharesOneToOneChat(userId, request.auth.uid)
+                         && !hasBlocked(userId, request.auth.uid))
+                   );
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && readReceiptsEnabled(userId)
+                              && chatId.size() > 0
+                              && chatId.size() <= 128
+                              && request.resource.data.keys().hasOnly(['typingAt'])
+                              && request.resource.data.typingAt is timestamp;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /groupReads/{groupId} {
+        allow list: if request.auth != null && request.auth.uid == userId;
+        allow get: if request.auth != null && (
+                     request.auth.uid == userId
+                     || (readReceiptsEnabled(request.auth.uid)
+                         && readReceiptsEnabled(userId)
+                         && exists(/databases/$(database)/documents/groups/$(groupId))
+                         && get(/databases/$(database)/documents/groups/$(groupId)).data.members
+                              .hasAny([request.auth.uid])
+                         && !hasBlocked(userId, request.auth.uid))
+                   );
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && readReceiptsEnabled(userId)
+                              && groupId.size() > 0
+                              && groupId.size() <= 128
+                              && request.resource.data.keys().hasOnly(['readAt'])
+                              && request.resource.data.readAt is timestamp;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Owner-only pointer to the current invite code; never listable.
+      match /private_data/invite {
+        function validInvitePointer() {
+          let d = request.resource.data;
+          return d.keys().hasAll(['code', 'updatedAt'])
+                 && d.keys().hasOnly(['code', 'updatedAt'])
+                 && d.code.matches('[A-Za-z0-9_-]{22}')
+                 && d.updatedAt == request.time;
+        }
+
+        allow get: if request.auth != null && request.auth.uid == userId;
+        allow list: if false;
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && validInvitePointer();
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Random invite code is a capability: exact get only, never listable.
+    // The owner's current code lives in private_data/invite so sharing and reset
+    // never need to enumerate this collection.
+    match /invites/{code} {
+      function validInvite() {
+        let d = request.resource.data;
+        return code.matches('[A-Za-z0-9_-]{22}')
+               && d.keys().hasAll(['ownerUid', 'createdAt'])
+               && d.keys().hasOnly(['ownerUid', 'createdAt'])
+               && d.ownerUid == request.auth.uid
+               && d.createdAt == request.time;
+      }
+
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null && validInvite();
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Storage rules resolve avatars through this doc (max two cross-service calls).
+    // Keyed by Storage file name so a signed-in user cannot guess an owner path.
+    match /avatarAccess/{fileName} {
+      function validAccess() {
+        let d = request.resource.data;
+        return fileName.matches('[A-Za-z0-9_-]+\\.jpg')
+               && d.keys().hasAll(['ownerUid', 'audience', 'allowedUids', 'updatedAt'])
+               && d.keys().hasOnly(['ownerUid', 'audience', 'allowedUids', 'updatedAt'])
+               && d.ownerUid == request.auth.uid
+               && fileName == d.ownerUid + '.jpg'
+               && d.audience in ['everyone', 'contacts', 'nobody']
+               && d.allowedUids is list
+               && d.allowedUids.size() <= 200
+               && d.updatedAt == request.time;
+      }
+
+      allow get: if request.auth != null && request.auth.uid == resource.data.ownerUid;
+      allow list: if false;
+      allow create, update: if request.auth != null
+                            && validAccess();
+      allow delete: if request.auth != null
+                    && resource.data.ownerUid == request.auth.uid;
+    }
+    // Reports are write-only from clients; staff review them in the console or
+    // with scripts/list_reports.js (Admin SDK). No client can read them back.
+    match /reports/{reportId} {
+      function validReport() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['reporterId', 'reportedUserId', 'reason', 'createdAt'])
+          && d.keys().hasOnly(['reporterId', 'reportedUserId', 'reason', 'note',
+                               'chatroomId', 'groupId', 'messageId', 'messageText', 'createdAt'])
+          && d.reporterId == request.auth.uid
+          && d.reportedUserId is string
+          && d.reportedUserId != request.auth.uid
+          && d.reason in ['spam', 'harassment', 'inappropriate', 'impersonation', 'other']
+          && (!('note' in d) || (d.note is string && d.note.size() <= 500))
+          && !('chatroomId' in d && 'groupId' in d)
+          && (!('messageId' in d) || d.messageId is string)
+          && (!('messageText' in d)
+              || (d.messageText is string && d.messageText.size() <= 1000 && 'messageId' in d))
+          && d.createdAt == request.time;
+      }
+
+      allow create: if request.auth != null && validReport();
+      allow read, update, delete: if false;
     }
 
     // Private data (e.g., phone number). Writes remain owner-only. A contact who
@@ -100,13 +476,43 @@ service cloud.firestore {
                     && request.resource.data.userIds.hasAll([request.auth.uid])
                     && chatroomId == canonicalChatroomId(request.resource.data.userIds);
 
+      // A participant may write only their own clear-chat cutoff, with a server timestamp.
+      function ownClearedAtUpdate() {
+        let uid = request.auth.uid;
+        let before = resource.data.get('clearedAt', {});
+        let after = request.resource.data.get('clearedAt', {});
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clearedAt'])
+               && after is map
+               && after.diff(before).affectedKeys().hasOnly([uid])
+               && after.get(uid, null) == request.time;
+      }
+
+      // Compatibility: legacy lastRead/typing maps may still be written only by
+      // their owner while receipts are enabled. New writes go to per-user docs.
+      function ownLegacyMarkerUpdate() {
+        let uid = request.auth.uid;
+        let beforeRead = resource.data.get('lastRead', {});
+        let afterRead = request.resource.data.get('lastRead', {});
+        let beforeTyping = resource.data.get('typing', {});
+        let afterTyping = request.resource.data.get('typing', {});
+        return readReceiptsEnabled(uid)
+               && afterRead.diff(beforeRead).affectedKeys().hasOnly([uid])
+               && afterTyping.diff(beforeTyping).affectedKeys().hasOnly([uid]);
+      }
+
       // Update: members may update metadata but not membership (userIds must not change).
       // Legacy reversed IDs remain writable so old conversations keep working.
       allow update: if request.auth != null
                     && request.resource.data.userIds.size() == 2
                     && request.resource.data.userIds.hasAll([request.auth.uid])
                     && resource.data.userIds == request.resource.data.userIds
-                    && validChatroomId(chatroomId, request.resource.data.userIds);
+                    && validChatroomId(chatroomId, request.resource.data.userIds)
+                    && (ownClearedAtUpdate()
+                        || !request.resource.data.diff(resource.data).affectedKeys()
+                               .hasAny(['clearedAt']))
+                    && (!request.resource.data.diff(resource.data).affectedKeys()
+                            .hasAny(['lastRead', 'typing'])
+                        || ownLegacyMarkerUpdate());
 
       // Delete: either participant may delete the conversation (and its messages).
       allow delete: if request.auth != null
@@ -117,28 +523,121 @@ service cloud.firestore {
       // Messages (subcollection)
       // ==============================
       match /chats/{messageId} {
+        function canWriteMessage() {
+          return request.auth != null
+                 && request.resource.data.senderId == request.auth.uid
+                 && request.resource.data.timestamp != null
+                 && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
+                      .hasAny([request.auth.uid]);
+        }
+
+        // Legacy texts have no type; new texts may explicitly use 'text'.
+        function isTextCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll(['senderId', 'message', 'timestamp'])
+                 && d.keys().hasOnly([
+                      'senderId', 'message', 'timestamp', 'type', 'replyTo', 'forwarded',
+                       'linkPreview'
+                    ])
+                 && (!d.keys().hasAny(['type']) || d.type == 'text')
+                 && d.message is string
+                 && d.message.size() <= 5000
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool)
+                 && (!d.keys().hasAny(['linkPreview']) || validLinkPreview(d.linkPreview));
+        }
+
+        // Voice clips are uploaded to a deterministic .m4a path; only metadata is stored.
+        function isVoiceCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll(['senderId', 'type', 'timestamp', 'storagePath', 'durationMs'])
+                 && d.keys().hasOnly([
+                      'senderId', 'type', 'timestamp', 'storagePath', 'durationMs',
+                      'replyTo', 'forwarded'
+                    ])
+                 && d.type == 'voice'
+                 && d.storagePath == 'chatMedia/' + chatroomId + '/' + messageId + '.m4a'
+                 && d.durationMs is int && d.durationMs > 0 && d.durationMs <= 300000
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool);
+        }
+
+        // Image documents store paths, never tokenized download URLs.
+        function isImageCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll([
+                   'senderId', 'type', 'timestamp', 'storagePath', 'thumbPath', 'width', 'height'
+                 ])
+                 && d.keys().hasOnly([
+                      'senderId', 'type', 'timestamp', 'storagePath', 'thumbPath',
+                      'width', 'height', 'caption', 'replyTo', 'forwarded'
+                    ])
+                 && d.type == 'image'
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && d.storagePath == 'chatMedia/' + chatroomId + '/' + messageId + '.jpg'
+                 && d.thumbPath == 'chatMedia/' + chatroomId + '/' + messageId + '_thumb.jpg'
+                 && d.width is int && d.width > 0 && d.width <= 1600
+                 && d.height is int && d.height > 0 && d.height <= 1600
+                 && (!d.keys().hasAny(['caption'])
+                     || (d.caption is string && d.caption.size() <= 1000))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool);
+        }
+
+        // Delete-for-everyone: sender-only, within two days, content fields removed.
+        // Hard deletes stay allowed for whole-conversation cleanup.
+        function isTombstoneUpdate() {
+          let before = resource.data;
+          let after = request.resource.data;
+          return request.auth != null
+                 && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
+                      .hasAny([request.auth.uid])
+                 && (!before.keys().hasAny(['type']) || before.type != 'deleted')
+                 && before.senderId == request.auth.uid
+                 && before.timestamp is timestamp
+                 && request.time < before.timestamp + duration.value(2, 'd')
+                 && after.diff(before).affectedKeys().hasOnly([
+                      'type', 'deletedBy', 'deletedAt', 'message', 'text', 'caption',
+                      'storagePath', 'thumbPath', 'width', 'height', 'replyTo', 'forwarded',
+                      'editedAt', 'reactions', 'linkPreview', 'durationMs',
+                       'question', 'options', 'multiChoice', 'anonymous', 'closesAt', 'votes',
+                       'title', 'startAt', 'endAt', 'location', 'note', 'rsvp'
+                    ])
+                 && after.keys().hasOnly([
+                      'senderId', 'senderName', 'timestamp', 'type', 'deletedBy', 'deletedAt'
+                    ])
+                 && after.type == 'deleted'
+                 && after.deletedBy == request.auth.uid
+                 && after.deletedAt == request.time
+                 && after.senderId == before.senderId
+                 && after.timestamp == before.timestamp;
+        }
+
         allow read: if request.auth != null
                     && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
                          .hasAny([request.auth.uid]);
 
-        allow create: if request.auth != null
-                      && request.resource.data.senderId == request.auth.uid
-                      && request.resource.data.timestamp != null
-                      && request.resource.data.message is string
-                      && request.resource.data.message.size() <= 5000
-                      && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
-                           .hasAny([request.auth.uid]);
+        allow create: if canWriteMessage()
+                      && (isTextCreate() || isImageCreate() || isVoiceCreate());
 
         // Edit: only the original sender, and only the message text (plus editedAt).
+        // Reactions: any participant, but only their own uid key in the reactions map.
         allow update: if request.auth != null
-                      && resource.data.senderId == request.auth.uid
-                      && request.resource.data.senderId == request.auth.uid
-                      && request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['message', 'editedAt'])
-                      && request.resource.data.message is string
-                      && request.resource.data.message.size() <= 5000
-                      && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
-                           .hasAny([request.auth.uid]);
+                      && (
+                           resource.data.senderId == request.auth.uid
+                           && request.resource.data.senderId == request.auth.uid
+                           && request.resource.data.diff(resource.data).affectedKeys()
+                                .hasOnly(['message', 'editedAt'])
+                           && request.resource.data.message is string
+                           && request.resource.data.message.size() <= 5000
+                           && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
+                                .hasAny([request.auth.uid])
+                           ||
+                           get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
+                                .hasAny([request.auth.uid])
+                           && validReactionUpdate()
+                           ||
+                           isTombstoneUpdate()
+                         );
 
         // Delete: either participant may delete messages. This supports deleting a
         // whole conversation (chatroom + history) from the recent-chats list.
@@ -163,6 +662,15 @@ service cloud.firestore {
                && data.admins.hasAny([request.auth.uid]);
       }
 
+      function canAddToGroup(target, caller) {
+        let audience = privacySetting(target, 'addToGroups', 'contacts');
+        return target == caller
+               || (!hasBlocked(target, caller) && (
+                    audience == 'everyone'
+                    || (audience == 'contacts' && sharesOneToOneChat(target, caller))
+                  ));
+      }
+
       function validName(name) {
         return name is string
                && name.size() >= 1
@@ -183,15 +691,15 @@ service cloud.firestore {
                && data.keys().hasOnly([
                  'name', 'photoUrl', 'createdBy', 'createdAt', 'members', 'admins',
                  'lastMessage', 'lastMessageSenderId', 'lastMessageSenderName',
-                 'lastMessageTimestamp'
+                 'lastMessageTimestamp', 'lastMessageType', 'lastMessageDurationMs'
                ])
                && validName(data.name)
                && (!data.keys().hasAny(['photoUrl']) || data.photoUrl is string)
                && data.createdBy == request.auth.uid
                && data.createdAt == request.time
-               && validMemberCount(data.members)
+               && data.members.size() == 1
                && data.members.hasAll([request.auth.uid])
-               && data.admins.size() >= 1
+               && data.admins.size() == 1
                && data.admins.hasAll([request.auth.uid])
                && data.members.hasAll(data.admins)
                && data.lastMessage is string
@@ -200,18 +708,48 @@ service cloud.firestore {
                && data.lastMessageTimestamp == request.time;
       }
 
-      function adminEdit() {
+      function memberList(data) {
+        return data is map && data.keys().hasAny(['members']) && data.members is list
+               ? data.members : [];
+      }
+
+      function singleAdminAdd() {
+        let before = memberList(resource.data);
+        let after = memberList(request.resource.data);
+        let added = after.removeAll(before);
         return isAdmin(resource.data)
-               && request.resource.data.members.hasAny([request.auth.uid])
-               && request.resource.data.admins.hasAny([request.auth.uid])
-               && validMemberCount(request.resource.data.members)
-               && request.resource.data.admins.size() >= 1
-               && request.resource.data.members.hasAll(request.resource.data.admins)
-               && validName(request.resource.data.name)
-               && (!request.resource.data.keys().hasAny(['photoUrl'])
-                   || request.resource.data.photoUrl is string)
-               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                    'name', 'photoUrl', 'members', 'admins'
+               && after.hasAll(before)
+               && after.size() == before.size() + 1
+               && added.size() == 1
+               && canAddToGroup(added[0], request.auth.uid)
+               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+               && request.resource.data.admins == resource.data.admins;
+      }
+
+      function adminEdit() {
+        let before = memberList(resource.data);
+        let after = memberList(request.resource.data);
+        let data = request.resource.data;
+        return isAdmin(resource.data)
+               && after.hasAll(before)
+               && after.removeAll(before).size() == 0
+               && after.hasAny([request.auth.uid])
+               && data.admins.hasAny([request.auth.uid])
+               && validMemberCount(after)
+               && data.admins.size() >= 1
+               && after.hasAll(data.admins)
+               && validName(data.name)
+               && (!data.keys().hasAny(['photoUrl']) || data.photoUrl is string)
+               && (!data.keys().hasAny(['description']) || data.description == null
+                   || (data.description is string && data.description.size() <= 200))
+               && (!data.keys().hasAny(['adminsOnly']) || data.adminsOnly is bool)
+               // A pin must name an existing message in this same group; null/absent clears it.
+               && (!data.keys().hasAny(['pinnedMessageId']) || data.pinnedMessageId == null
+                   || (data.pinnedMessageId is string && data.pinnedMessageId.size() > 0
+                       && exists(/databases/$(database)/documents/groups/$(groupId)/messages/$(data.pinnedMessageId))))
+               && data.diff(resource.data).affectedKeys().hasOnly([
+                    'name', 'photoUrl', 'members', 'admins',
+                    'description', 'adminsOnly', 'pinnedMessageId'
                   ]);
       }
 
@@ -245,12 +783,36 @@ service cloud.firestore {
         return isMember(resource.data)
                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                     'lastMessage', 'lastMessageSenderId', 'lastMessageSenderName',
-                    'lastMessageTimestamp'
+                    'lastMessageTimestamp', 'lastMessageType', 'lastMessageDurationMs'
                   ])
                && request.resource.data.lastMessageSenderId == request.auth.uid
                && request.resource.data.lastMessage is string
                && request.resource.data.lastMessageSenderName is string
                && request.resource.data.lastMessageTimestamp == request.time;
+      }
+
+      // A member may write only their own lastRead key. Server time marks read;
+      // an earlier timestamp restores the unread badge via mark-as-unread.
+      function ownLastReadUpdate() {
+        let uid = request.auth.uid;
+        let before = resource.data.get('lastRead', {});
+        let after = request.resource.data.get('lastRead', {});
+        return readReceiptsEnabled(uid)
+               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastRead'])
+               && after is map
+               && after.diff(before).affectedKeys().hasOnly([uid])
+               && after.get(uid, null) is timestamp
+               && after.get(uid, null) <= request.time;
+      }
+
+      function ownClearedAtUpdate() {
+        let uid = request.auth.uid;
+        let before = resource.data.get('clearedAt', {});
+        let after = request.resource.data.get('clearedAt', {});
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clearedAt'])
+               && after is map
+               && after.diff(before).affectedKeys().hasOnly([uid])
+               && after.get(uid, null) == request.time;
       }
 
       allow read: if request.auth != null && isMember(resource.data);
@@ -259,7 +821,8 @@ service cloud.firestore {
 
       allow update: if request.auth != null
                     && isMember(resource.data)
-                    && (adminEdit() || memberLeave() || lastMessageRefresh());
+                    && (adminEdit() || singleAdminAdd() || memberLeave() || lastMessageRefresh()
+                        || ownLastReadUpdate() || ownClearedAtUpdate());
 
       // Group deletion is intentionally client-disabled in v1.
       allow delete: if false;
@@ -284,12 +847,221 @@ service cloud.firestore {
         // A batched write still sees the pre-batch group through get(), so a
         // member added in the same batch (the creator, or an invited user) is
         // only visible through getAfter(). Reads keep the strict get() check.
+        function adminOnlySend(data) {
+          return data != null
+                 && data.get('adminsOnly', false) == true
+                 && !isAdmin(data);
+        }
+
         function canCreateMessage() {
           return request.auth != null
                  && (
                       (exists(groupPath()) && hasCaller(get(groupPath()).data))
                       || (existsAfter(groupPath()) && hasCaller(getAfter(groupPath()).data))
-                    );
+                    )
+                 // System events stay allowed; in an admins-only group only the
+                 // member's own leave event can bypass the send restriction.
+                 && (request.resource.data.get('type', '') == 'system'
+                     ? !(exists(groupPath()) && adminOnlySend(get(groupPath()).data))
+                       && !(existsAfter(groupPath()) && adminOnlySend(getAfter(groupPath()).data))
+                       || (request.resource.data.get('systemEvent', '') == 'left'
+                           && request.resource.data.get('targetUserId', '') == request.auth.uid)
+                     : !(
+                       (exists(groupPath()) && adminOnlySend(get(groupPath()).data))
+                       || (existsAfter(groupPath()) && adminOnlySend(getAfter(groupPath()).data))
+                     ));
+        }
+
+        function isGroupVoiceCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll([
+                   'senderId', 'senderName', 'timestamp', 'type', 'storagePath', 'durationMs'
+                 ])
+                 && d.keys().hasOnly([
+                      'senderId', 'senderName', 'timestamp', 'type', 'storagePath',
+                      'durationMs', 'replyTo', 'forwarded'
+                    ])
+                 && d.timestamp == request.time
+                 && d.type == 'voice'
+                 && d.storagePath == 'chatMedia/' + groupId + '/' + messageId + '.m4a'
+                 && d.durationMs is int && d.durationMs > 0 && d.durationMs <= 300000
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool);
+        }
+
+        function isGroupImageCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll([
+                   'senderId', 'senderName', 'timestamp', 'type', 'storagePath',
+                   'thumbPath', 'width', 'height'
+                 ])
+                 && d.keys().hasOnly([
+                      'senderId', 'senderName', 'timestamp', 'type', 'storagePath',
+                      'thumbPath', 'width', 'height', 'caption', 'replyTo', 'forwarded'
+                    ])
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && d.storagePath == 'chatMedia/' + groupId + '/' + messageId + '.jpg'
+                 && d.thumbPath == 'chatMedia/' + groupId + '/' + messageId + '_thumb.jpg'
+                 && d.width is int && d.width > 0 && d.width <= 1600
+                 && d.height is int && d.height > 0 && d.height <= 1600
+                 && (!d.keys().hasAny(['caption'])
+                     || (d.caption is string && d.caption.size() <= 1000))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool);
+        }
+
+        // Polls: the question/options are immutable; voters only touch their own key.
+        function validPollOptionAt(options, index) {
+          return index >= options.size()
+                 || (options[index] is string
+                     && options[index].trim().size() > 0
+                     && options[index].size() <= 60);
+        }
+
+        function validPollOptions(options) {
+          return options is list
+                 && options.size() >= 2
+                 && options.size() <= 6
+                 && validPollOptionAt(options, 0)
+                 && validPollOptionAt(options, 1)
+                 && validPollOptionAt(options, 2)
+                 && validPollOptionAt(options, 3)
+                 && validPollOptionAt(options, 4)
+                 && validPollOptionAt(options, 5);
+        }
+
+        function validVoteIndexAt(vote, index, optionCount) {
+          return index >= vote.size()
+                 || (vote[index] is int && vote[index] >= 0 && vote[index] < optionCount);
+        }
+
+        function validPollVote(vote, optionCount, multiChoice) {
+          return vote is list
+                 && vote.size() >= 1
+                 && (multiChoice ? vote.size() <= optionCount : vote.size() == 1)
+                 && validVoteIndexAt(vote, 0, optionCount)
+                 && validVoteIndexAt(vote, 1, optionCount)
+                 && validVoteIndexAt(vote, 2, optionCount)
+                 && validVoteIndexAt(vote, 3, optionCount)
+                 && validVoteIndexAt(vote, 4, optionCount)
+                 && validVoteIndexAt(vote, 5, optionCount)
+                 && vote.toSet().size() == vote.size();
+        }
+
+        function isGroupPollCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll([
+                   'senderId', 'senderName', 'timestamp', 'type', 'question',
+                   'options', 'multiChoice', 'anonymous'
+                 ])
+                 && d.keys().hasOnly([
+                      'senderId', 'senderName', 'timestamp', 'type', 'question', 'options',
+                      'multiChoice', 'anonymous', 'closesAt', 'votes', 'replyTo', 'forwarded'
+                    ])
+                 && d.type == 'poll'
+                 && d.question is string
+                 && d.question.trim().size() > 0
+                 && d.question.size() <= 200
+                 && validPollOptions(d.options)
+                 && d.multiChoice is bool
+                 && d.anonymous is bool
+                 && (!d.keys().hasAny(['closesAt'])
+                     || (d.closesAt is timestamp && d.closesAt > request.time))
+                 && (!d.keys().hasAny(['votes'])
+                     || (d.votes is map && d.votes.size() == 0))
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool);
+        }
+
+        function validGroupPollVoteUpdate() {
+          let uid = request.auth.uid;
+          let before = resource.data;
+          let after = request.resource.data;
+          let votesBefore = before.keys().hasAny(['votes']) && before.votes is map
+                            ? before.votes : {};
+          return request.auth != null
+                 && before.type == 'poll'
+                 && validPollOptions(before.options)
+                 && before.multiChoice is bool
+                 && after.diff(before).affectedKeys().hasOnly(['votes'])
+                 && after.votes is map
+                 && after.votes.size() <= 50
+                 && votesBefore.diff(after.votes).affectedKeys().hasOnly([uid])
+                 && (!after.votes.keys().hasAny([uid])
+                     || validPollVote(after.votes.get(uid, []),
+                                      before.options.size(), before.multiChoice))
+                 && (!before.keys().hasAny(['closesAt']) || request.time < before.closesAt);
+        }
+
+        // Events: shared details are immutable; members own only their RSVP key.
+        function isGroupEventCreate() {
+          let d = request.resource.data;
+          return d.keys().hasAll([
+                   'senderId', 'senderName', 'timestamp', 'type', 'title', 'startAt'
+                 ])
+                 && d.keys().hasOnly([
+                      'senderId', 'senderName', 'timestamp', 'type', 'title', 'startAt',
+                      'endAt', 'location', 'note', 'rsvp', 'replyTo', 'forwarded'
+                    ])
+                 && d.type == 'event'
+                 && d.title is string
+                 && d.title.trim().size() > 0
+                 && d.title.size() <= 100
+                 && d.startAt is timestamp
+                 && (!d.keys().hasAny(['endAt'])
+                     || (d.endAt is timestamp && d.endAt >= d.startAt))
+                 && (!d.keys().hasAny(['location']) || (d.location is string
+                     && d.location.size() <= 100))
+                 && (!d.keys().hasAny(['note']) || (d.note is string
+                     && d.note.size() <= 500))
+                 && (!d.keys().hasAny(['rsvp'])
+                     || (d.rsvp is map && d.rsvp.size() == 0))
+                 && (!d.keys().hasAny(['replyTo']) || validReplyTo(d.replyTo))
+                 && (!d.keys().hasAny(['forwarded']) || d.forwarded is bool);
+        }
+
+        function validGroupRsvpUpdate() {
+          let uid = request.auth.uid;
+          let before = resource.data;
+          let after = request.resource.data;
+          let rsvpBefore = before.keys().hasAny(['rsvp']) && before.rsvp is map
+                           ? before.rsvp : {};
+          return request.auth != null
+                 && before.type == 'event'
+                 && before.title is string
+                 && before.startAt is timestamp
+                 && after.diff(before).affectedKeys().hasOnly(['rsvp'])
+                 && after.rsvp is map
+                 && after.rsvp.size() <= 50
+                 && rsvpBefore.diff(after.rsvp).affectedKeys().hasOnly([uid])
+                 && (!after.rsvp.keys().hasAny([uid])
+                     || after.rsvp.get(uid, null) in ['going', 'maybe', 'no']);
+        }
+
+        // Sender-only tombstone within two days; content fields are removed.
+        function isGroupTombstoneUpdate() {
+          let before = resource.data;
+          let after = request.resource.data;
+          return request.auth != null
+                 && canReadMessages()
+                 && (!before.keys().hasAny(['type']) || before.type != 'deleted')
+                 && before.senderId == request.auth.uid
+                 && before.timestamp is timestamp
+                 && request.time < before.timestamp + duration.value(2, 'd')
+                 && after.diff(before).affectedKeys().hasOnly([
+                      'type', 'deletedBy', 'deletedAt', 'message', 'text', 'caption',
+                      'storagePath', 'thumbPath', 'width', 'height', 'replyTo', 'forwarded',
+                      'editedAt', 'reactions', 'linkPreview', 'durationMs',
+                       'question', 'options', 'multiChoice', 'anonymous', 'closesAt', 'votes',
+                       'title', 'startAt', 'endAt', 'location', 'note', 'rsvp'
+                    ])
+                 && after.keys().hasOnly([
+                      'senderId', 'senderName', 'timestamp', 'type', 'deletedBy', 'deletedAt'
+                    ])
+                 && after.type == 'deleted'
+                 && after.deletedBy == request.auth.uid
+                 && after.deletedAt == request.time
+                 && after.senderId == before.senderId
+                 && after.timestamp == before.timestamp;
         }
 
         allow read: if canReadMessages();
@@ -301,31 +1073,49 @@ service cloud.firestore {
                       && request.resource.data.senderId == request.auth.uid
                       && request.resource.data.senderName is string
                       && request.resource.data.timestamp == request.time
+                      && (!request.resource.data.keys().hasAny(['replyTo'])
+                          || validReplyTo(request.resource.data.replyTo))
+                      && (!request.resource.data.keys().hasAny(['forwarded'])
+                          || request.resource.data.forwarded is bool)
                       && (
                            request.resource.data.type == 'text'
                              ? request.resource.data.keys().hasOnly([
-                                  'senderId', 'senderName', 'text', 'timestamp', 'type'
+                                  'senderId', 'senderName', 'text', 'timestamp', 'type',
+                                  'replyTo', 'forwarded', 'linkPreview'
                                 ])
                                && request.resource.data.text is string
                                && request.resource.data.text.trim().size() > 0
                                && request.resource.data.text.size() <= 5000
-                             : request.resource.data.type == 'system'
-                               && request.resource.data.keys().hasAll([
-                                    'systemEvent', 'targetUserId'
-                                  ])
-                               && request.resource.data.keys().hasOnly([
-                                    'senderId', 'senderName', 'timestamp', 'type',
-                                    'systemEvent', 'targetUserId'
-                                  ])
-                               && request.resource.data.systemEvent in [
-                                    'created', 'added', 'removed', 'left'
-                                  ]
-                               && request.resource.data.targetUserId is string
-                               && request.resource.data.targetUserId.size() > 0
+                               && (!request.resource.data.keys().hasAny(['linkPreview'])
+                                   || validLinkPreview(request.resource.data.linkPreview))
+                             : request.resource.data.type == 'image'
+                               ? isGroupImageCreate()
+                               : request.resource.data.type == 'voice'
+                                 ? isGroupVoiceCreate()
+                                 : request.resource.data.type == 'poll'
+                                   ? isGroupPollCreate()
+                                 : request.resource.data.type == 'event'
+                                   ? isGroupEventCreate()
+                                 : request.resource.data.type == 'system'
+                                   && request.resource.data.keys().hasAll([
+                                      'systemEvent', 'targetUserId'
+                                    ])
+                                 && request.resource.data.keys().hasOnly([
+                                      'senderId', 'senderName', 'timestamp', 'type',
+                                      'systemEvent', 'targetUserId'
+                                    ])
+                                 && request.resource.data.systemEvent in [
+                                      'created', 'added', 'removed', 'left'
+                                    ]
+                                 && request.resource.data.targetUserId is string
+                                 && request.resource.data.targetUserId.size() > 0
                          );
 
-        // Messages are immutable; no client edits or deletes.
-        allow update, delete: if false;
+        // Content stays immutable; reactions, own poll votes, and sender tombstones are the only updates.
+        allow update: if canReadMessages()
+                      && (validReactionUpdate() || validGroupPollVoteUpdate()
+                          || validGroupRsvpUpdate() || isGroupTombstoneUpdate());
+        allow delete: if false;
       }
     }
 
@@ -334,25 +1124,14 @@ service cloud.firestore {
     // ==============================
     match /statuses/{ownerId} {
 
-      // Both permutations are checked: new rooms are canonical, older rooms may
-      // still use the reversed ID. Membership is verified, not just existence.
-      function chatroomHasUsers(id, first, second) {
-        return exists(/databases/$(database)/documents/chatrooms/$(id))
-               && get(/databases/$(database)/documents/chatrooms/$(id)).data.userIds != null
-               && get(/databases/$(database)/documents/chatrooms/$(id)).data.userIds
-                    .hasAll([first, second]);
-      }
-
-      function sharesChatroom(a, b) {
-        return chatroomHasUsers(a + '_' + b, a, b)
-               || chatroomHasUsers(b + '_' + a, a, b);
-      }
-
       function canReadStatus() {
+        let settingsPath = /databases/$(database)/documents/users/$(ownerId)/settings/privacy;
+        let privacyDoc = exists(settingsPath) ? get(settingsPath).data : null;
+        let audience = privacyDoc != null ? privacyDoc.get('status', 'contacts') : 'contacts';
+        let uids = privacyDoc != null ? privacyDoc.get('statusUids', []) : [];
         return request.auth != null
-               && (ownerId == request.auth.uid || sharesChatroom(request.auth.uid, ownerId));
+               && privacyAudienceAllows(ownerId, request.auth.uid, audience, uids, false);
       }
-
       function validStatus(data) {
         return data.keys().hasOnly([
                  'ownerId', 'kind', 'text', 'backgroundToken', 'createdAt', 'expiresAt'

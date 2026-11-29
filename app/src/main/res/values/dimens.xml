@@ -31,6 +31,8 @@
     <dimen name="chat_avatar_size">40dp</dimen>
     <dimen name="chat_input_height">48dp</dimen>
     <dimen name="chat_send_button_size">40dp</dimen>
+    <dimen name="chat_image_min_height">120dp</dimen>
+    <dimen name="chat_image_max_height">320dp</dimen>
 
     <dimen name="input_height">48dp</dimen>
     <dimen name="auth_input_height">56dp</dimen>

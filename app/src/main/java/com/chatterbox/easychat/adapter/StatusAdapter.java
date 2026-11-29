@@ -9,9 +9,9 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.StatusItem;
+import com.chatterbox.easychat.utils.AvatarResolver;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -90,12 +90,7 @@ public class StatusAdapter extends RecyclerView.Adapter<StatusAdapter.StatusView
                 ? R.drawable.status_ring_seen : R.drawable.status_ring_unseen);
         holder.addBadge.setVisibility(entry.mine && entry.latest == null ? View.VISIBLE : View.GONE);
 
-        Glide.with(holder.avatar)
-                .load(entry.profilePic)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person_placeholder)
-                .error(R.drawable.ic_person_placeholder)
-                .into(holder.avatar);
+        AvatarResolver.load(holder.avatar, entry.ownerId, R.drawable.ic_person_placeholder);
 
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {

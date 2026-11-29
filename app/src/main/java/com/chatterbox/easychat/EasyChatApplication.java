@@ -3,6 +3,7 @@ package com.chatterbox.easychat;
 import android.app.Application;
 import android.util.Log;
 
+import com.chatterbox.easychat.utils.AppLockGuard;
 import com.google.firebase.FirebaseApp;
 
 public class EasyChatApplication extends Application {
@@ -13,6 +14,7 @@ public class EasyChatApplication extends Application {
     public void onCreate() {
         super.onCreate();
         initializeFirebase();
+        AppLockGuard.install(this);
     }
 
     private void initializeFirebase() {

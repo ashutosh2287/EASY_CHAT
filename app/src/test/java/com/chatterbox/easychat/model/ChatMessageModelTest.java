@@ -112,4 +112,71 @@ public class ChatMessageModelTest {
         assertEquals(1700000000000L, model.getTimestamp().toDate().getTime());
         assertTrue(model.isEdited());
     }
+
+    @Test
+    public void fromImageMap_parsesMediaFieldsWithoutALegacyMessage() {
+        Map<String, Object> data = new HashMap<>();
+        data.put("senderId", "alice");
+        data.put("type", "image");
+        data.put("timestamp", 1700000000000L);
+        data.put("storagePath", "chatMedia/alice_bob/m1.jpg");
+        data.put("thumbPath", "chatMedia/alice_bob/m1_thumb.jpg");
+        data.put("width", 1200);
+        data.put("height", 800);
+        data.put("caption", "Trip");
+
+        ChatMessageModel model = ChatMessageModel.from(data, "m1");
+
+        assertTrue(model.isImage());
+        assertEquals("Trip", model.getDisplayText());
+        assertEquals("Trip", model.getCaption());
+        assertEquals("chatMedia/alice_bob/m1.jpg", model.getStoragePath());
+        assertEquals("chatMedia/alice_bob/m1_thumb.jpg", model.getThumbPath());
+        assertEquals(1200, model.getImageWidth());
+        assertEquals(800, model.getImageHeight());
+        assertFalse(model.isUploading());
+        assertNull(model.getLocalImageUri());
+    }
+
+    @Test
+    public void fromMap_parsesValidReactionsAndIgnoresJunk() {
+        Map<String, Object> data = new HashMap<>();
+        data.put("message", "hello");
+        data.put("reactions", java.util.Collections.singletonMap("alice", "\uD83D\uDC4D"));
+
+        ChatMessageModel model = ChatMessageModel.from(data, "m1");
+
+        assertEquals("\uD83D\uDC4D", model.getReactions().get("alice"));
+    }
+
+    @Test
+    public void legacyMap_hasNoImageFields() {
+        ChatMessageModel model = ChatMessageModel.from(new HashMap<>(), "m1");
+        assertFalse(model.isImage());
+        assertEquals(0, model.getImageWidth());
+        assertNull(model.getStoragePath());
+        assertNull(model.getCaption());
+    }
+
+    @Test
+    public void fromMap_parsesForwardedOnlyWhenTrue() {
+        Map<String, Object> data = new HashMap<>();
+        data.put("forwarded", true);
+        assertTrue(ChatMessageModel.from(data, "m1").isForwarded());
+        data.put("forwarded", "true");
+        assertFalse(ChatMessageModel.from(data, "m1").isForwarded());
+        assertFalse(ChatMessageModel.from(new HashMap<>(), "m1").isForwarded());
+    }
+
+    @Test
+    public void fromMap_parsesDeletedTombstone() {
+        Map<String, Object> data = new HashMap<>();
+        data.put("type", "deleted");
+        data.put("deletedBy", "alice");
+        ChatMessageModel model = ChatMessageModel.from(data, "m1");
+
+        assertTrue(model.isDeleted());
+        assertFalse(model.isImage());
+        assertEquals("", model.getDisplayText());
+    }
 }

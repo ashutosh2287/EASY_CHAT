@@ -15,6 +15,7 @@ public class UserModel {
     private String userId;
     private String fcmToken;
     private String profilePic;  // Profile picture URL
+    private Boolean generateLinkPreviews; // Absent means enabled for legacy accounts.
 
     // Default constructor
     public UserModel() {
@@ -92,6 +93,14 @@ public class UserModel {
 
     public void setProfilePic(String profilePic) {
         this.profilePic = profilePic;
+    }
+
+    public boolean isGenerateLinkPreviews() {
+        return !Boolean.FALSE.equals(generateLinkPreviews);
+    }
+
+    public void setGenerateLinkPreviews(Boolean generateLinkPreviews) {
+        this.generateLinkPreviews = generateLinkPreviews;
     }
 
     // Method to update profile picture in Firestore

@@ -78,7 +78,7 @@ public class LoginUsernameActivity extends BaseActivity {
     void setUsername() {
         String username = usernameInput.getText().toString().trim();
         if (username.isEmpty() || username.length() < 3) {
-            usernameInputLayout.setError("Username length should be at least 3 chars");
+            usernameInputLayout.setError(getString(R.string.username_min_length));
             return;
         }
         usernameInputLayout.setError(null);

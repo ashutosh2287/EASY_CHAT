@@ -6,7 +6,10 @@ import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -17,31 +20,46 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.textfield.TextInputEditText;
+
 import com.chatterbox.easychat.adapter.RecentChatsAdapter;
 import com.chatterbox.easychat.adapter.StatusAdapter;
 import com.chatterbox.easychat.model.ChatListEntry;
+import com.chatterbox.easychat.model.ChatPrefs;
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.StatusItem;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.BlockedUsersRepository;
+import com.chatterbox.easychat.repository.ChatPrefsRepository;
 import com.chatterbox.easychat.repository.ChatroomRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.StatusRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.BlockedUsers;
 import com.chatterbox.easychat.utils.ChatListMerger;
+import com.chatterbox.easychat.utils.ChatNotificationPrefs;
+import com.chatterbox.easychat.utils.GroupUnreadFallback;
+import com.chatterbox.easychat.utils.MuteDurations;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QuerySnapshot;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 public class ChatFragment extends Fragment {
 
@@ -53,13 +71,19 @@ public class ChatFragment extends Fragment {
     StatusAdapter statusAdapter;
     ChatViewModel viewModel;
     View emptyState;
+    TextView emptyStateText;
+    TextView archivedRow;
+    ChipGroup filterChips;
+    TextInputEditText chatSearchInput;
     FloatingActionButton searchFab;
     ProgressBar loadingProgress;
     ChatroomRepository chatroomRepository;
     GroupRepository groupRepository;
+    ChatPrefsRepository chatPrefsRepository;
     AuthRepository authRepository;
     StatusRepository statusRepository;
     UserRepository userRepository;
+    BlockedUsersRepository blockedUsers;
     String myProfilePic;
     private boolean hasResumedOnce;
 
@@ -67,8 +91,15 @@ public class ChatFragment extends Fragment {
     private ListenerRegistration groupsListener;
     private final Map<String, ChatroomModel> chatroomsById = new HashMap<>();
     private final Map<String, GroupModel> groupsById = new HashMap<>();
+    private final Map<String, Long> groupUnreadCounts = new HashMap<>();
+    private final Map<String, String> groupUnreadFingerprints = new HashMap<>();
+    private String myUserId;
     private boolean chatroomsLoaded;
     private boolean groupsLoaded;
+    private boolean archivedView;
+    private String searchQuery = "";
+    private ChatListMerger.Filter activeFilter = ChatListMerger.Filter.ALL;
+    private final Set<String> unarchiving = new HashSet<>();
 
     public ChatFragment() {
     }
@@ -79,6 +110,10 @@ public class ChatFragment extends Fragment {
         View view = inflater.inflate(R.layout.fragment_chat, container, false);
         recyclerView = view.findViewById(R.id.recycler_view);
         emptyState = view.findViewById(R.id.empty_state);
+        emptyStateText = view.findViewById(R.id.empty_state_text);
+        archivedRow = view.findViewById(R.id.archived_row);
+        filterChips = view.findViewById(R.id.filter_chips);
+        chatSearchInput = view.findViewById(R.id.chat_search_input);
         loadingProgress = view.findViewById(R.id.loading_progress);
         searchFab = view.findViewById(R.id.search_fab);
         searchFab.setOnClickListener(v ->
@@ -88,6 +123,42 @@ public class ChatFragment extends Fragment {
         authRepository = new AuthRepository();
         statusRepository = new StatusRepository();
         userRepository = new UserRepository();
+        blockedUsers = new BlockedUsersRepository();
+        chatPrefsRepository = new ChatPrefsRepository();
+
+        filterChips.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.chip_unread) {
+                activeFilter = ChatListMerger.Filter.UNREAD;
+            } else if (checkedId == R.id.chip_groups) {
+                activeFilter = ChatListMerger.Filter.GROUPS;
+            } else if (checkedId == R.id.chip_all) {
+                activeFilter = ChatListMerger.Filter.ALL;
+            } else {
+                return;
+            }
+            publishChatList();
+        });
+        chatSearchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                searchQuery = s == null ? "" : s.toString().trim().toLowerCase(Locale.getDefault());
+                publishChatList();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        archivedRow.setOnClickListener(v -> {
+            archivedView = !archivedView;
+            updateArchivedRow();
+            publishChatList();
+        });
+        updateArchivedRow();
 
         statusRecyclerView = view.findViewById(R.id.status_recycler_view);
         statusAdapter = new StatusAdapter();
@@ -138,9 +209,10 @@ public class ChatFragment extends Fragment {
             return;
         }
 
+        myUserId = currentUserId;
         adapter = new RecentChatsAdapter(requireContext(), currentUserId);
         adapter.setOnChatroomClickListener(this::openChatroom);
-        adapter.setOnChatroomLongClickListener(this::confirmDeleteChatroom);
+        adapter.setOnChatLongClickListener(this::showChatActions);
         adapter.setOnGroupClickListener(this::openGroup);
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setAdapter(adapter);
@@ -148,8 +220,12 @@ public class ChatFragment extends Fragment {
         stopChatListeners();
         chatroomsById.clear();
         groupsById.clear();
+        groupUnreadCounts.clear();
+        groupUnreadFingerprints.clear();
         chatroomsLoaded = false;
         groupsLoaded = false;
+        unarchiving.clear();
+        ChatNotificationPrefs.startObserving(currentUserId, this::publishChatList);
         startChatListeners(currentUserId);
     }
 
@@ -208,17 +284,143 @@ public class ChatFragment extends Fragment {
     }
 
     private void publishChatList() {
-        if (!isAdded() || adapter == null) {
+        if (!isAdded() || adapter == null || myUserId == null) {
             return;
         }
-        List<ChatListEntry> entries = ChatListMerger.merge(chatroomsById.values(), groupsById.values());
+        Map<String, ChatPrefs> prefs = new HashMap<>(ChatNotificationPrefs.snapshot());
+        long now = System.currentTimeMillis();
+
+        // Check archived rows before they are hidden, so a new message can restore them.
+        for (ChatListEntry candidate : ChatListMerger.merge(
+                chatroomsById.values(), groupsById.values(), null, false)) {
+            ChatPrefs pref = prefs.get(candidate.getId());
+            candidate.setPrefs(pref);
+            if (pref != null && !unarchiving.contains(candidate.getId())
+                    && ChatListMerger.shouldUnarchive(candidate, myUserId, now)) {
+                unarchiving.add(candidate.getId());
+                chatPrefsRepository.setArchived(myUserId, candidate.getId(), false);
+                prefs.put(candidate.getId(), pref.withArchived(false));
+            }
+        }
+
+        List<ChatListEntry> entries = ChatListMerger.merge(
+                chatroomsById.values(), groupsById.values(), prefs, archivedView);
+        Set<String> blocked = blockedUsers.snapshot();
+        entries.removeIf(entry -> !entry.isGroup() && BlockedUsers.hides(
+                otherUserId(entry.getChatroom().getUserIds(), myUserId), blocked));
+        for (ChatListEntry entry : entries) {
+            if (entry.isGroup()) {
+                applyGroupUnread(entry);
+            } else {
+                entry.setUnreadCount(entry.getChatroom().getUnreadCount(myUserId));
+            }
+        }
+        entries = ChatListMerger.filter(entries, activeFilter);
+        if (!searchQuery.isEmpty()) {
+            entries.removeIf(entry -> !matchesSearch(entry));
+        }
         adapter.setEntries(entries);
+
         // Do not declare the list empty until both sources have answered once.
         if (chatroomsLoaded && groupsLoaded) {
+            if (emptyStateText != null) {
+                emptyStateText.setText(emptyMessage());
+            }
             viewModel.setState(entries.isEmpty()
                     ? ChatViewModel.ChatViewModelState.EMPTY
                     : ChatViewModel.ChatViewModelState.SUCCESS);
         }
+    }
+
+    private boolean matchesSearch(ChatListEntry entry) {
+        String title = entry.isGroup()
+                ? entry.getGroup().getName()
+                : entry.getChatroom().getOtherUserName(myUserId);
+        String preview = entry.isGroup()
+                ? entry.getGroup().getLastMessage()
+                : entry.getChatroom().getLastMessage();
+        return contains(title) || contains(preview);
+    }
+
+    private boolean contains(String value) {
+        return value != null && value.toLowerCase(Locale.getDefault()).contains(searchQuery);
+    }
+
+    private String emptyMessage() {
+        if (!searchQuery.isEmpty()) {
+            return getString(R.string.no_chat_search_results);
+        }
+        if (archivedView) {
+            return getString(R.string.no_archived_chats);
+        }
+        switch (activeFilter) {
+            case UNREAD:
+                return getString(R.string.no_unread_chats);
+            case GROUPS:
+                return getString(R.string.no_group_chats);
+            case ALL:
+            default:
+                return getString(R.string.no_chats_yet);
+        }
+    }
+
+    private void updateArchivedRow() {
+        if (archivedRow == null) {
+            return;
+        }
+        archivedRow.setText(archivedView ? R.string.back_to_chats : R.string.archived);
+        requireActivity().setTitle(archivedView ? R.string.archived : R.string.chats);
+    }
+
+    /** Groups have no stored counter: one capped count query per changed row. */
+    private void applyGroupUnread(ChatListEntry entry) {
+        GroupModel group = entry.getGroup();
+        String groupId = group.getGroupId();
+        if (groupId == null) {
+            return;
+        }
+        String fingerprint = groupUnreadFingerprint(group);
+        if (fingerprint.equals(groupUnreadFingerprints.get(groupId))) {
+            entry.setUnreadCount(groupUnreadCounts.getOrDefault(groupId, 0L));
+            return;
+        }
+        entry.setUnreadCount(0L);
+        groupRepository.getOtherGroupRead(groupId, myUserId, readTask -> {
+            Timestamp read = readTask.isSuccessful() ? readTask.getResult() : null;
+            groupRepository.countUnreadMessages(groupId, myUserId, read, task -> {
+                if (!isAdded() || getContext() == null) {
+                    return;
+                }
+                GroupModel current = groupsById.get(groupId);
+                if (current == null || !fingerprint.equals(groupUnreadFingerprint(current))) {
+                    return;
+                }
+                long count = GroupUnreadFallback.count(
+                        task.isSuccessful(),
+                        task.getResult() == null ? null : task.getResult().getCount(),
+                        task.getException(),
+                        TAG);
+                groupUnreadCounts.put(groupId, count);
+                // Cache even a failed count so a missing index cannot cause repeated queries.
+                groupUnreadFingerprints.put(groupId, fingerprint);
+                publishChatList();
+            });
+        });
+    }
+
+    /** Recount when the group preview changes; the read marker is fetched separately. */
+    private String groupUnreadFingerprint(GroupModel group) {
+        return millisKey(group.getLastMessageTimestamp());
+    }
+
+    private String millisKey(Timestamp timestamp) {
+        return timestamp == null ? "none" : String.valueOf(timestamp.toDate().getTime());
+    }
+
+    private static boolean isPermissionDenied(Exception error) {
+        return error instanceof FirebaseFirestoreException
+                && ((FirebaseFirestoreException) error).getCode()
+                   == FirebaseFirestoreException.Code.PERMISSION_DENIED;
     }
 
     private void openChatroom(ChatroomModel model, String documentId) {
@@ -281,6 +483,106 @@ public class ChatFragment extends Fragment {
         return null;
     }
 
+    private void showChatActions(ChatListEntry entry) {
+        ChatPrefs pref = ChatNotificationPrefs.snapshot().get(entry.getId());
+        boolean pinned = pref != null && pref.isPinned();
+        boolean archived = pref != null && pref.isArchived();
+        boolean muted = entry.isMuted();
+        boolean unread = entry.getUnreadCount() > 0L;
+
+        List<CharSequence> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        labels.add(getString(pinned ? R.string.unpin_chat : R.string.pin_chat));
+        actions.add(() -> togglePin(entry, !pinned));
+        labels.add(getString(archived ? R.string.unarchive_chat : R.string.archive_chat));
+        actions.add(() -> chatPrefsRepository.setArchived(myUserId, entry.getId(), !archived));
+        labels.add(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
+        actions.add(() -> showMuteDialogForChat(entry, muted));
+        labels.add(getString(unread ? R.string.mark_read : R.string.mark_unread));
+        actions.add(() -> setChatRead(entry, !unread));
+        if (!entry.isGroup()) {
+            labels.add(getString(R.string.delete));
+            actions.add(() -> confirmDeleteChatroom(entry.getChatroom()));
+        }
+
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.chat_options)
+                .setItems(labels.toArray(new CharSequence[0]),
+                        (dialog, which) -> actions.get(which).run())
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void togglePin(ChatListEntry entry, boolean pinned) {
+        if (!pinned) {
+            chatPrefsRepository.setPinned(myUserId, entry.getId(), false);
+            return;
+        }
+        int pinnedCount = 0;
+        for (ChatPrefs pref : ChatNotificationPrefs.snapshot().values()) {
+            if (pref.isPinned()) {
+                pinnedCount++;
+            }
+        }
+        if (pinnedCount >= ChatListMerger.MAX_PINNED) {
+            AndroidUtil.showToast(requireContext(), R.string.max_pinned_chats);
+            return;
+        }
+        chatPrefsRepository.setPinned(myUserId, entry.getId(), true);
+    }
+
+    private void showMuteDialogForChat(ChatListEntry entry, boolean muted) {
+        CharSequence[] options = {
+                getString(R.string.mute_off),
+                getString(R.string.mute_eight_hours),
+                getString(R.string.mute_seven_days),
+                getString(R.string.mute_always)
+        };
+        String legacyKey = entry.isGroup() ? entry.getId()
+                : otherUserId(entry.getChatroom().getUserIds(), myUserId);
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.mute_dialog_title)
+                .setItems(options, (dialog, which) -> {
+                    String choice;
+                    switch (which) {
+                        case 1:
+                            choice = MuteDurations.EIGHT_HOURS;
+                            break;
+                        case 2:
+                            choice = MuteDurations.SEVEN_DAYS;
+                            break;
+                        case 3:
+                            choice = MuteDurations.ALWAYS;
+                            break;
+                        default:
+                            choice = MuteDurations.OFF;
+                            break;
+                    }
+                    long expiry = MuteDurations.expiryMillis(choice, System.currentTimeMillis());
+                    if (expiry == 0L) {
+                        ChatNotificationPrefs.unmute(requireContext(), entry.getId(), legacyKey);
+                    } else {
+                        ChatNotificationPrefs.mute(requireContext(), entry.getId(), legacyKey, expiry);
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void setChatRead(ChatListEntry entry, boolean read) {
+        if (entry.isGroup()) {
+            if (read) {
+                groupRepository.markGroupRead(entry.getId(), myUserId, task -> { });
+            } else {
+                groupRepository.markGroupUnread(entry.getId(), myUserId, task -> { });
+            }
+        } else if (read) {
+            chatroomRepository.markChatroomRead(entry.getId(), myUserId, task -> { });
+        } else {
+            chatroomRepository.markChatroomUnread(entry.getId(), myUserId, task -> { });
+        }
+    }
+
     // ------------------------------------------------------------------
     // Status tray
     // ------------------------------------------------------------------
@@ -303,7 +605,16 @@ public class ChatFragment extends Fragment {
             long now = System.currentTimeMillis();
             List<Task<?>> phaseOne = new ArrayList<>();
             for (String owner : owners) {
-                phaseOne.add(statusRepository.activeStatuses(owner, now));
+                phaseOne.add(statusRepository.activeStatuses(owner, now).continueWith(task -> {
+                    if (task.isSuccessful()) {
+                        return task.getResult();
+                    }
+                    // A blocked person's statuses are denied by rules: treat as no status.
+                    if (!isPermissionDenied(task.getException())) {
+                        Log.e(TAG, "Failed to load statuses for " + owner + ": " + task.getException());
+                    }
+                    return null;
+                }));
             }
             phaseOne.add(userRepository.getUserReference(me).get()
                     .continueWith(task -> task.isSuccessful() ? task.getResult() : null));
@@ -362,7 +673,10 @@ public class ChatFragment extends Fragment {
 
         List<Task<?>> viewTasks = new ArrayList<>();
         for (int i = 0; i < seenOwners.size(); i++) {
-            viewTasks.add(statusRepository.getView(seenOwners.get(i), seenStatusIds.get(i), me));
+            String owner = seenOwners.get(i);
+            String statusId = seenStatusIds.get(i);
+            viewTasks.add(statusRepository.getView(owner, statusId, me).continueWith(task ->
+                    task.isSuccessful() ? task.getResult() : null));
         }
         Tasks.whenAllSuccess(viewTasks)
                 .addOnSuccessListener(results -> {
@@ -474,21 +788,29 @@ public class ChatFragment extends Fragment {
     @Override
     public void onStart() {
         super.onStart();
+        blockedUsers.start(blocked -> publishChatList());
         String me = authRepository != null ? authRepository.currentUserId() : null;
         if (me != null && chatroomsListener == null) {
+            ChatNotificationPrefs.startObserving(me, this::publishChatList);
             startChatListeners(me);
         }
     }
 
     @Override
     public void onStop() {
+        blockedUsers.stop();
         stopChatListeners();
+        ChatNotificationPrefs.stopObserving();
         super.onStop();
     }
 
     @Override
     public void onDestroyView() {
         stopChatListeners();
+        ChatNotificationPrefs.stopObserving();
+        if (isAdded()) {
+            requireActivity().setTitle(R.string.chats);
+        }
         adapter = null;
         super.onDestroyView();
     }

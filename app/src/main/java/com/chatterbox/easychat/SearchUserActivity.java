@@ -1,5 +1,7 @@
 package com.chatterbox.easychat;
 
+import android.app.AlertDialog;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -9,6 +11,7 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -16,7 +19,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.adapter.SearchUserRecyclerAdapter;
 import com.chatterbox.easychat.model.UserModel;
+import com.chatterbox.easychat.repository.InviteRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.utils.AndroidUtil;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -35,6 +40,7 @@ public class SearchUserActivity extends BaseActivity {
 
     SearchUserRecyclerAdapter adapter;
     UserRepository userRepository;
+    private final InviteRepository inviteRepository = new InviteRepository();
 
     private View loadingView;
     private View errorView;
@@ -102,6 +108,7 @@ public class SearchUserActivity extends BaseActivity {
         });
 
         findViewById(R.id.retry_button).setOnClickListener(v -> performSearch(true));
+        findViewById(R.id.invite_link_btn).setOnClickListener(v -> showInviteDialog());
         showIdle();
         searchInput.requestFocus();
     }
@@ -152,6 +159,32 @@ public class SearchUserActivity extends BaseActivity {
                 showError();
             }
         });
+    }
+
+    private void showInviteDialog() {
+        EditText input = new EditText(this);
+        input.setHint(R.string.invite_link_hint);
+        input.setSingleLine(true);
+        int padding = getResources().getDimensionPixelSize(R.dimen.spacing_4);
+        input.setPadding(padding, padding, padding, padding);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.invite_link_title)
+                .setView(input)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.invite_use, (dialog, which) -> {
+                    String value = input.getText() == null ? "" : input.getText().toString();
+                    inviteRepository.resolve(value).addOnCompleteListener(task -> {
+                        if (!task.isSuccessful() || task.getResult() == null) {
+                            AndroidUtil.showToast(this, R.string.invite_invalid);
+                            return;
+                        }
+                        Intent intent = new Intent(this, ChatActivity.class);
+                        AndroidUtil.passUserModelAsIntent(intent, task.getResult());
+                        startActivity(intent);
+                    });
+                })
+                .show();
     }
 
     private void clearResults() {

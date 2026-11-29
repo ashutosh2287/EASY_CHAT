@@ -1,7 +1,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
-const { collection, getDocs, query, where } = require("firebase/firestore");
+const { collection, getDocs, limit, query, where } = require("firebase/firestore");
 const {
   initializeTestEnvironment,
   assertSucceeds,
@@ -25,17 +25,20 @@ before(async () => {
     firestore: { rules: RULES, host: "127.0.0.1", port: 8080 },
   });
 
+  await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await db.doc(`users/${AYUSH_UID}`).set({
       username: "Ayush",
       usernameLower: "ayush",
       userId: AYUSH_UID,
+      usernameDiscoverable: true,
     });
     // A user created before usernameLower existed: no usernameLower field.
     await db.doc(`users/${LEGACY_UID}`).set({
       username: "Ayush Legacy",
       userId: LEGACY_UID,
+      usernameDiscoverable: true,
     });
   });
 
@@ -52,7 +55,9 @@ function searchUsersQuery(db, searchTerm) {
   return query(
     collection(db, "users"),
     where("usernameLower", ">=", lower),
-    where("usernameLower", "<", lower + "\uf8ff")
+    where("usernameLower", "<", lower + "\uf8ff"),
+    where("usernameDiscoverable", "==", true),
+    limit(20)
   );
 }
 
@@ -98,7 +103,9 @@ test('user without usernameLower is not matched until backfilled', async () => {
       query(
         collection(aliceDb, "users"),
         where("usernameLower", ">=", "ayush legacy"),
-        where("usernameLower", "<", "ayush legacy\uf8ff")
+        where("usernameLower", "<", "ayush legacy\uf8ff"),
+        where("usernameDiscoverable", "==", true),
+        limit(20)
       )
     )
   );
@@ -107,7 +114,11 @@ test('user without usernameLower is not matched until backfilled', async () => {
 });
 
 test('authenticated users can read the users collection', async () => {
-  await assertSucceeds(getDocs(collection(aliceDb, "users")));
+  await assertSucceeds(getDocs(query(
+    collection(aliceDb, "users"),
+    where("usernameDiscoverable", "==", true),
+    limit(20)
+  )));
 });
 
 test('unauthenticated search is denied', async () => {

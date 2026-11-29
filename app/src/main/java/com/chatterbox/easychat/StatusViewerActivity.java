@@ -20,7 +20,7 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 
-import com.bumptech.glide.Glide;
+import com.chatterbox.easychat.utils.AvatarResolver;
 import com.chatterbox.easychat.model.StatusItem;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.StatusRepository;
@@ -153,8 +153,13 @@ public class StatusViewerActivity extends BaseActivity {
         repository.activeStatuses(ownerId, System.currentTimeMillis())
                 .addOnSuccessListener(this::onStatusesLoaded)
                 .addOnFailureListener(e -> {
-                    Log.e(TAG, "Failed to load statuses: " + e.getMessage());
-                    AndroidUtil.showToast(this, R.string.status_failed_load);
+                    // Blocked viewers are denied by rules. No toast or label.
+                    if (!(e instanceof com.google.firebase.firestore.FirebaseFirestoreException)
+                            || ((com.google.firebase.firestore.FirebaseFirestoreException) e).getCode()
+                               != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                        Log.e(TAG, "Failed to load statuses: " + e.getMessage());
+                        AndroidUtil.showToast(this, R.string.status_failed_load);
+                    }
                     finish();
                 });
     }
@@ -177,12 +182,7 @@ public class StatusViewerActivity extends BaseActivity {
         int requested = getIntent().getIntExtra(EXTRA_START_INDEX, 0);
         currentIndex = Math.max(0, Math.min(requested, statuses.size() - 1));
         buildProgress(statuses.size());
-        Glide.with(avatar)
-                .load(ownerPic)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person_placeholder)
-                .error(R.drawable.ic_person_placeholder)
-                .into(avatar);
+        AvatarResolver.load(avatar, ownerId, R.drawable.ic_person_placeholder);
         nameText.setText(ownerName == null ? getString(R.string.status) : ownerName);
         showStatus();
     }

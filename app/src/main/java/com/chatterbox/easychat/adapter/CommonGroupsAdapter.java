@@ -9,9 +9,9 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.GroupModel;
+import com.chatterbox.easychat.utils.GroupPhotoResolver;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,17 +54,7 @@ public class CommonGroupsAdapter extends RecyclerView.Adapter<CommonGroupsAdapte
         holder.members.setText(holder.itemView.getContext().getString(
                 R.string.group_members_count, members == null ? 0 : members.size()));
 
-        String photoUrl = group.getPhotoUrl();
-        if (photoUrl == null || photoUrl.isEmpty()) {
-            holder.avatar.setImageResource(R.drawable.ic_group);
-        } else {
-            Glide.with(holder.avatar)
-                    .load(photoUrl)
-                    .circleCrop()
-                    .placeholder(R.drawable.ic_group)
-                    .error(R.drawable.ic_group)
-                    .into(holder.avatar);
-        }
+        GroupPhotoResolver.load(holder.avatar, group.getPhotoUrl());
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {
                 listener.onGroupClick(group);

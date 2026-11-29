@@ -21,6 +21,7 @@ import com.chatterbox.easychat.ChatroomIdGenerator;
 import com.chatterbox.easychat.model.ChatMessageModel;
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.UserModel;
+import com.chatterbox.easychat.utils.UnreadCounts;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -146,6 +147,12 @@ public class ChatroomRepository {
 
     public void updateChatroomAfterMessage(ChatroomModel model, String message, String senderId,
                                            OnCompleteListener<Void> callback) {
+        updateChatroomAfterMessage(model, message, senderId, "text", 0, callback);
+    }
+
+    public void updateChatroomAfterMessage(ChatroomModel model, String message, String senderId,
+                                           String messageType, long durationMs,
+                                           OnCompleteListener<Void> callback) {
         validateChatroomModel(model);
         if (senderId == null || senderId.isEmpty()) {
             throw new IllegalArgumentException("Sender ID is required");
@@ -184,6 +191,8 @@ public class ChatroomRepository {
                         data.put("userIds", initialized.getUserIds());
                         data.put("lastMessage", initialized.getLastMessage());
                         data.put("lastMessageSenderId", initialized.getLastMessageSenderId());
+                        data.put("lastMessageType", messageType);
+                        data.put("lastMessageDurationMs", durationMs);
                         data.put("lastMessageTimestamp", FieldValue.serverTimestamp());
                         data.put("otherUserNames", initialized.getOtherUserNames());
                         data.put("otherUserProfilePics", initialized.getOtherUserProfilePics());
@@ -197,6 +206,8 @@ public class ChatroomRepository {
                     Map<String, Object> updates = new HashMap<>();
                     updates.put("lastMessage", message);
                     updates.put("lastMessageSenderId", senderId);
+                    updates.put("lastMessageType", messageType);
+                    updates.put("lastMessageDurationMs", durationMs);
                     updates.put("lastMessageTimestamp", FieldValue.serverTimestamp());
                     updates.put("unreadCounts", incrementedUnreadCounts(snapshot, otherUserId));
                     transaction.update(ref, updates);
@@ -218,7 +229,7 @@ public class ChatroomRepository {
         }
         Object current = counts.get(userId);
         long count = current instanceof Number ? ((Number) current).longValue() : 0L;
-        counts.put(userId, count + 1);
+        counts.put(userId, UnreadCounts.increment(count));
         return counts;
     }
 
@@ -230,6 +241,31 @@ public class ChatroomRepository {
         Task<Void> task = getChatroomReference(chatroomId).update(
                 "unreadCounts." + userId, 0,
                 "lastRead." + userId, FieldValue.serverTimestamp());
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Restores the unread badge without changing the read receipt. */
+    public void markChatroomUnread(String chatroomId, String userId,
+                                   OnCompleteListener<Void> callback) {
+        if (chatroomId == null || userId == null) {
+            return;
+        }
+        Task<Void> task = getChatroomReference(chatroomId).update(
+                "unreadCounts." + userId, 1L);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Hides every message up to now for this user only. */
+    public void clearForUser(String chatroomId, String userId, OnCompleteListener<Void> callback) {
+        if (chatroomId == null || userId == null) {
+            return;
+        }
+        Task<Void> task = getChatroomReference(chatroomId).update(
+                "clearedAt." + userId, FieldValue.serverTimestamp());
         if (callback != null) {
             task.addOnCompleteListener(callback);
         }
@@ -313,25 +349,102 @@ public class ChatroomRepository {
         return getChatroomReference(chatroomId).addSnapshotListener(listener);
     }
 
-    /**
-     * Updates the {@code typing} map on the chatroom document. Each user's entry
-     * is written with a dotted field path so concurrent typers do not clobber
-     * each other. The chatroom is created on first message, so updates before
-     * that simply fail and are ignored.
-     */
-    public void setTyping(String chatroomId, String userId, boolean isTyping,
-                          OnCompleteListener<Void> callback) {
+    private DocumentReference readReceipt(String uid, String chatId) {
+        return db.collection("users").document(uid).collection("readReceipts").document(chatId);
+    }
+
+    private DocumentReference typingDocument(String uid, String chatId) {
+        return db.collection("users").document(uid).collection("typing").document(chatId);
+    }
+
+    /** Records this user's read time in their own doc, not the shared chatroom map. */
+    public void markChatRead(String chatId, String myUid, OnCompleteListener<Void> callback) {
+        if (chatId == null || myUid == null) {
+            return;
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("readAt", FieldValue.serverTimestamp());
+        Task<Void> task = readReceipt(myUid, chatId).set(data);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Clears only the badge counter; no receipt is written when receipts are off. */
+    public void resetUnreadCount(String chatroomId, String userId, OnCompleteListener<Void> callback) {
         if (chatroomId == null || userId == null) {
             return;
         }
         Task<Void> task = getChatroomReference(chatroomId).update(
-                "typing." + userId,
-                isTyping ? FieldValue.serverTimestamp() : FieldValue.delete());
+                "unreadCounts." + userId, 0);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Restores the unread badge with an earlier timestamp. */
+    public void markChatUnread(String chatId, String myUid, OnCompleteListener<Void> callback) {
+        if (chatId == null || myUid == null) {
+            return;
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("readAt", new Timestamp(0L, 0));
+        Task<Void> task = readReceipt(myUid, chatId).set(data);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Writes typing state in the owner-only typing doc. */
+    public void setTyping(String chatId, String myUid, boolean typing,
+                          OnCompleteListener<Void> callback) {
+        if (chatId == null || myUid == null) {
+            return;
+        }
+        DocumentReference ref = typingDocument(myUid, chatId);
+        Task<Void> task;
+        if (typing) {
+            Map<String, Object> data = new HashMap<>();
+            data.put("typingAt", FieldValue.serverTimestamp());
+            task = ref.set(data);
+        } else {
+            task = ref.delete();
+        }
         if (callback != null) {
             task.addOnCompleteListener(callback);
         } else {
             task.addOnFailureListener(e -> Log.d(TAG, "Typing update skipped: " + e.getMessage()));
         }
+    }
+
+    /** Successful null means missing or denied. */
+    public void getOtherLastRead(String chatId, String otherUid,
+                                 OnCompleteListener<Timestamp> callback) {
+        if (chatId == null || otherUid == null) {
+            if (callback != null) {
+                callback.onComplete(Tasks.<Timestamp>forResult(null));
+            }
+            return;
+        }
+        readReceipt(otherUid, chatId).get().addOnCompleteListener(task -> {
+            Timestamp value = null;
+            if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
+                value = task.getResult().getTimestamp("readAt");
+            }
+            if (callback != null) {
+                callback.onComplete(Tasks.forResult(value));
+            }
+        });
+    }
+
+    /** False whenever the typing doc is missing, denied, or cleared. */
+    public ListenerRegistration observeOtherTyping(String chatId, String otherUid,
+                                                   EventListener<Boolean> listener) {
+        return typingDocument(otherUid, chatId).addSnapshotListener((snapshot, error) -> {
+            boolean typing = error == null && snapshot != null && snapshot.exists()
+                    && snapshot.get("typingAt") != null;
+            listener.onEvent(typing, null);
+        });
     }
 
     public void sendMessage(String chatroomId, ChatMessageModel message, OnCompleteListener<DocumentReference> callback) {

@@ -37,11 +37,34 @@
             android:orientation="vertical"
             android:padding="@dimen/spacing_4">
 
+            <ImageView
+                android:id="@+id/group_photo_preview"
+                android:layout_width="@dimen/avatar_size_xlarge"
+                android:layout_height="@dimen/avatar_size_xlarge"
+                android:layout_gravity="center_horizontal"
+                android:background="@drawable/circular_bg"
+                android:backgroundTint="?attr/colorSecondaryContainer"
+                android:clickable="true"
+                android:contentDescription="@string/group_photo_description"
+                android:focusable="true"
+                android:scaleType="center"
+                android:src="@drawable/ic_group" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_1"
+                android:gravity="center_horizontal"
+                android:text="@string/group_change_photo"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/group_name_layout"
                 style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_3"
                 android:hint="@string/group_name_hint">
 
                 <com.google.android.material.textfield.TextInputEditText

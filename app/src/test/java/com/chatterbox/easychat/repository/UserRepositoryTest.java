@@ -63,7 +63,7 @@ public class UserRepositoryTest {
 
     @Test
     public void formatLastSeen_returnsNullForNullUserOrTimestamp() {
-        assertNull(UserRepository.formatLastSeen(null));
+        assertNull(UserRepository.formatLastSeen((UserModel) null));
         assertNull(UserRepository.formatLastSeen(new UserModel()));
     }
 

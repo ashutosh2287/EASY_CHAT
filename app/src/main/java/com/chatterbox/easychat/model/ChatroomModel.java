@@ -1,5 +1,6 @@
 package com.chatterbox.easychat.model;
 
+import com.chatterbox.easychat.utils.UnreadCounts;
 import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.DocumentSnapshot;
 
@@ -15,12 +16,15 @@ public class ChatroomModel {
     Timestamp lastMessageTimestamp;
     String lastMessageSenderId;
     String lastMessage;
+    private String lastMessageType;
+    private long lastMessageDurationMs;
     private String otherUserProfilePic;
     private String otherUserName;
     private Map<String, String> otherUserNames;
     private Map<String, String> otherUserProfilePics;
     private Map<String, Long> unreadCounts;   // uid -> unread message count
     private Map<String, Timestamp> lastRead;   // uid -> last read timestamp (read receipts)
+    private Map<String, Timestamp> clearedAt;  // uid -> clear-chat cutoff for that user
 
     public ChatroomModel() {
     }
@@ -67,12 +71,16 @@ public class ChatroomModel {
         model.setLastMessageTimestamp(asTimestamp(data.get("lastMessageTimestamp")));
         model.setLastMessageSenderId(asString(data.get("lastMessageSenderId")));
         model.setLastMessage(asString(data.get("lastMessage")));
+        model.setLastMessageType(asString(data.get("lastMessageType")));
+        model.setLastMessageDurationMs(data.get("lastMessageDurationMs") instanceof Number
+                ? ((Number) data.get("lastMessageDurationMs")).longValue() : 0);
         model.setOtherUserName(asString(data.get("otherUserName")));
         model.setOtherUserProfilePic(asString(data.get("otherUserProfilePic")));
         model.setOtherUserNames(asStringMap(data.get("otherUserNames")));
         model.setOtherUserProfilePics(asStringMap(data.get("otherUserProfilePics")));
         model.setUnreadCounts(asLongMap(data.get("unreadCounts")));
         model.setLastRead(asTimestampMap(data.get("lastRead")));
+        model.setClearedAt(asTimestampMap(data.get("clearedAt")));
         return model;
     }
 
@@ -115,6 +123,23 @@ public class ChatroomModel {
     public void setLastMessage(String lastMessage) {
         this.lastMessage = lastMessage;
     }
+
+    public String getLastMessageType() {
+        return lastMessageType;
+    }
+
+    public void setLastMessageType(String lastMessageType) {
+        this.lastMessageType = lastMessageType;
+    }
+
+    public long getLastMessageDurationMs() {
+        return lastMessageDurationMs;
+    }
+
+    public void setLastMessageDurationMs(long lastMessageDurationMs) {
+        this.lastMessageDurationMs = lastMessageDurationMs;
+    }
+
     public String getOtherUserProfilePic() {
         return otherUserProfilePic;
     }
@@ -169,7 +194,7 @@ public class ChatroomModel {
             return 0;
         }
         Long count = unreadCounts.get(userId);
-        return count == null ? 0 : count;
+        return count == null ? 0L : UnreadCounts.nonNegative(count);
     }
 
     public Map<String, Timestamp> getLastRead() {
@@ -186,6 +211,22 @@ public class ChatroomModel {
             return null;
         }
         return lastRead.get(userId);
+    }
+
+    public Map<String, Timestamp> getClearedAt() {
+        return clearedAt;
+    }
+
+    public void setClearedAt(Map<String, Timestamp> clearedAt) {
+        this.clearedAt = clearedAt;
+    }
+
+    /** Timestamp at which the given user cleared the chat (may be null). */
+    public Timestamp getClearedAt(String userId) {
+        if (clearedAt == null || userId == null) {
+            return null;
+        }
+        return clearedAt.get(userId);
     }
 
     public boolean hasOtherUserMetadata(String userId) {

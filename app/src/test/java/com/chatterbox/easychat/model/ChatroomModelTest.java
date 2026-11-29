@@ -213,6 +213,20 @@ public class ChatroomModelTest {
     }
 
     @Test
+    public void clearedAt_parsesOwnAndOtherCutoffs() {
+        Map<String, Object> clearedAt = new HashMap<>();
+        clearedAt.put("user1", 1700000000000L);
+        Map<String, Object> data = new HashMap<>();
+        data.put("clearedAt", clearedAt);
+
+        ChatroomModel model = ChatroomModel.from(data, "user1_user2");
+
+        assertEquals(new Timestamp(new Date(1700000000000L)), model.getClearedAt("user1"));
+        assertNull(model.getClearedAt("user2"));
+        assertNull(model.getClearedAt(null));
+    }
+
+    @Test
     public void fromMap_handlesLegacyMissingAndNullFields() {
         Map<String, Object> data = new HashMap<>();
         data.put("userIds", Arrays.asList("bob", "alice"));

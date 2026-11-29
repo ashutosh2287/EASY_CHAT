@@ -12,7 +12,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
+import com.chatterbox.easychat.utils.AvatarResolver;
 import com.chatterbox.easychat.ChatActivity;
 import com.chatterbox.easychat.ChatroomIdGenerator;
 import com.chatterbox.easychat.R;
@@ -116,11 +116,7 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
 
         holder.usernameText.setText(username);
 
-        Glide.with(context)
-                .load(model.getProfilePic())
-                .placeholder(R.drawable.default_profile_pic)
-                .error(R.drawable.default_profile_pic)
-                .into(holder.profilePic);
+        AvatarResolver.load(holder.profilePic, model.getUserId(), R.drawable.default_profile_pic);
 
         boolean isSelected = selectionListener != null
                 && model.getUserId() != null && selectedIds.contains(model.getUserId());

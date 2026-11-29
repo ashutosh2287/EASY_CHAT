@@ -13,15 +13,19 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.ChatActivity;
+import com.google.firebase.Timestamp;
 import com.chatterbox.easychat.ProfilePicViewActivity;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.AvatarResolver;
 import com.chatterbox.easychat.utils.FirebaseUtil;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
+import com.chatterbox.easychat.utils.UnreadCounts;
 import com.firebase.ui.firestore.FirestoreRecyclerAdapter;
 import com.firebase.ui.firestore.FirestoreRecyclerOptions;
 import com.google.firebase.firestore.DocumentReference;
@@ -76,12 +80,11 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
         });
     }
 
-    /** Shows the number of unread messages (incoming only) as a small badge. */
+    /** Shows the stored unread count; the writer only increments the recipient's key. */
     private void bindUnreadBadge(ChatroomModelViewHolder holder, ChatroomModel model, String currentUserId) {
-        long unread = model.getUnreadCount(currentUserId);
-        boolean incoming = !Objects.equals(model.getLastMessageSenderId(), currentUserId);
-        if (unread > 0 && incoming) {
-            holder.unreadBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+        String label = UnreadCounts.label(model.getUnreadCount(currentUserId));
+        if (!label.isEmpty()) {
+            holder.unreadBadge.setText(label);
             holder.unreadBadge.setVisibility(View.VISIBLE);
         } else {
             holder.unreadBadge.setVisibility(View.GONE);
@@ -94,19 +97,14 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
             holder.lastSeenText.setVisibility(View.GONE);
             return;
         }
-        UserRepository userRepository = new UserRepository();
-        userRepository.getUser(otherUserId, task -> {
-            if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
-                UserModel other = task.getResult().toObject(UserModel.class);
-                if (other != null) {
-                    String status = UserRepository.formatLastSeen(other);
-                    if (status != null) {
-                        holder.lastSeenText.setText(status);
-                        holder.lastSeenText.setVisibility(View.VISIBLE);
-                    } else {
-                        holder.lastSeenText.setVisibility(View.GONE);
-                    }
-                }
+        new PresenceRepository().getLastSeen(otherUserId, task -> {
+            Timestamp lastSeen = task.isSuccessful() ? task.getResult() : null;
+            String status = UserRepository.formatLastSeen(lastSeen);
+            if (status != null) {
+                holder.lastSeenText.setText(status);
+                holder.lastSeenText.setVisibility(View.VISIBLE);
+            } else {
+                holder.lastSeenText.setVisibility(View.GONE);
             }
         });
     }
@@ -121,12 +119,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
                 : model.getLastMessage());
         holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
 
-        Glide.with(context)
-                .load(otherUserProfilePic)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person_placeholder)
-                .error(R.drawable.ic_person_placeholder)
-                .into(holder.profilePic);
+        AvatarResolver.load(holder.profilePic, otherUserId, R.drawable.ic_person_placeholder);
 
         UserModel otherUserModel = new UserModel();
         otherUserModel.setUserId(otherUserId);
@@ -160,12 +153,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
                             : model.getLastMessage());
                     holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
 
-                    Glide.with(context)
-                            .load(otherUserModel.getProfilePic())
-                            .circleCrop()
-                            .placeholder(R.drawable.default_profile_pic)
-                            .error(R.drawable.default_profile_pic)
-                            .into(holder.profilePic);
+                    AvatarResolver.load(holder.profilePic, otherUserId, R.drawable.default_profile_pic);
                     setClickListeners(holder, otherUserModel, otherUserModel.getProfilePic(), chatroomId);
                 });
     }
@@ -175,6 +163,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
         holder.profilePic.setOnClickListener(v -> {
             Intent intent = new Intent(context, ProfilePicViewActivity.class);
             intent.putExtra("imgUrl", profilePicUrl);
+            intent.putExtra("uid", otherUserModel.getUserId());
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
         });

@@ -11,6 +11,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.chatterbox.easychat.utils.LegalDocuments;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.hbb20.CountryCodePicker;
@@ -53,12 +54,17 @@ public class LoginPhoneNumberActivity extends BaseActivity {
         sendOtpBtn = findViewById(R.id.send_otp_btn);
         progressBar = findViewById(R.id.login_progress_bar);
 
+        findViewById(R.id.privacy_policy_btn).setOnClickListener(
+                v -> openLegalDocument(LegalDocuments.PRIVACY));
+        findViewById(R.id.terms_of_service_btn).setOnClickListener(
+                v -> openLegalDocument(LegalDocuments.TERMS));
+
         progressBar.setVisibility(View.GONE);
 
         countryCodePicker.registerCarrierNumberEditText(phoneInput);
         sendOtpBtn.setOnClickListener((v) -> {
             if (!countryCodePicker.isValidFullNumber()) {
-                phoneInputLayout.setError("Phone number not valid");
+                phoneInputLayout.setError(getString(R.string.invalid_phone_number));
                 return;
             }
             phoneInputLayout.setError(null);
@@ -68,6 +74,12 @@ public class LoginPhoneNumberActivity extends BaseActivity {
             startActivity(intent);
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         });
+    }
+
+    private void openLegalDocument(String document) {
+        Intent intent = new Intent(this, LegalDocumentActivity.class);
+        intent.putExtra(LegalDocuments.EXTRA_DOCUMENT, document);
+        startActivity(intent);
     }
 
     private void setLoading(boolean loading) {

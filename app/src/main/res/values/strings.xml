@@ -54,6 +54,12 @@
     <string name="choose_theme">Choose theme</string>
     <string name="choose_accent_color">Choose accent color</string>
     <string name="write_message_hint">Write a message…</string>
+    <string name="attach_photo">Attach photo</string>
+    <string name="caption_optional">Caption (optional)</string>
+    <string name="chat_image">Chat photo</string>
+    <string name="cancel_upload">Cancel upload</string>
+    <string name="uploading_photo">Uploading photo</string>
+    <string name="photo">Photo</string>
     <string name="edited">edited</string>
     <string name="seen">Seen</string>
     <string name="step_1">Step 1 of 3</string>
@@ -72,6 +78,19 @@
     <string name="failed_delete_chat">Failed to delete chat</string>
     <string name="delete_conversation_with"> with %1$s</string>
     <string name="message_actions">Message</string>
+    <string name="reply_to_message">Reply</string>
+    <string name="react_to_message">React</string>
+    <string name="failed_reaction">Failed to add reaction</string>
+    <string name="forward">Forward</string>
+    <string name="forward_to">Forward to</string>
+    <string name="forward_limit">You can forward to at most 5 chats</string>
+    <string name="forwarded">Forwarded</string>
+    <string name="message_forwarded">Message forwarded</string>
+    <string name="failed_forward">Failed to forward message</string>
+    <string name="reply_preview_photo">Photo</string>
+    <string name="reply_preview_voice">Voice message</string>
+    <string name="original_message_unavailable">Original message not available</string>
+    <string name="close_reply">Cancel reply</string>
     <string name="edit_message">Edit message</string>
     <string name="delete_message_title">Delete message?</string>
     <string name="delete_message_message">This removes the message for both participants.</string>
@@ -80,6 +99,11 @@
     <string name="message_too_long">Message too long</string>
     <string name="failed_edit_message">Failed to edit message</string>
     <string name="failed_delete_message">Failed to delete message</string>
+    <string name="clear_chat">Clear chat for me</string>
+    <string name="clear_chat_message">Messages up to now will be hidden on this account only.</string>
+    <string name="clear">Clear</string>
+    <string name="chat_cleared">Chat cleared</string>
+    <string name="failed_clear_chat">Failed to clear chat</string>
     <string name="not_signed_in">Not signed in</string>
     <string name="chat_not_ready">Chat not ready yet</string>
     <string name="copy">Copy</string>
@@ -96,6 +120,27 @@
     <string name="profile_not_loaded">Profile not loaded yet. Try again.</string>
     <string name="failed_get_image_url">Failed to get image URL</string>
     <string name="image_upload_failed">Image upload failed</string>
+    <string name="image_too_large">This image is too large to send</string>
+    <string name="block">Block</string>
+    <string name="unblock">Unblock</string>
+    <string name="no">No</string>
+    <string name="block_title">Block user?</string>
+    <string name="unblock_title">Unblock user?</string>
+    <string name="block_confirm">%1$s will no longer see your messages or statuses. Their messages will be hidden from you until you unblock them.</string>
+    <string name="unblock_confirm">Show messages and statuses from %1$s again?</string>
+    <string name="user_blocked">User blocked</string>
+    <string name="user_unblocked">User unblocked</string>
+    <string name="safety_action_failed">Couldn\'t update. Please try again.</string>
+    <string name="report_title">Report %1$s</string>
+    <string name="report_note_hint">Optional note (max 500)</string>
+    <string name="report_include_message">Include this message (copies its text only)</string>
+    <string name="report_submit">Submit report</string>
+    <string name="report_sent">Report sent</string>
+    <string name="report_also_block">Also block %1$s?</string>
+    <string name="report_already_sent">You already reported this user</string>
+    <string name="report_failed">Couldn\'t send report. Please try again.</string>
+    <string name="report_action">Report</string>
+    <string name="member_actions">Member actions</string>
     <string name="profile_pic_updated">Profile picture updated successfully</string>
     <string name="failed_update_profile_pic">Failed to update profile picture</string>
     <string name="updated_successfully">Updated successfully</string>
@@ -113,12 +158,19 @@
     <string name="error_enter_otp">Enter OTP</string>
     <string name="error_otp_length">OTP must be 6 digits</string>
     <string name="otp_error_invalid_phone">Invalid phone number format. Please check and try again.</string>
-    <string name="otp_error_operation_not_allowed">Phone sign-in is disabled for this project or region. Check the Firebase console.</string>
+    <string name="otp_error_operation_not_allowed">Phone sign-in isn\'t available right now. Please try again later.</string>
     <string name="otp_error_quota">SMS quota exceeded. Please try again later.</string>
     <string name="otp_error_too_many_attempts">Too many attempts. Please wait before requesting again.</string>
-    <string name="otp_error_app_not_authorized">App not authorized. Check SHA fingerprints and Play Integrity in Firebase.</string>
-    <string name="otp_error_recaptcha">App verification failed. Check reCAPTCHA/App Check configuration and try again.</string>
-    <string name="otp_error_failed">Failed to send OTP: %1$s</string>
+    <string name="otp_error_app_not_authorized">This app isn\'t verified for phone sign-in. Please update it and try again.</string>
+    <string name="otp_error_recaptcha">App verification failed. Please try again.</string>
+    <string name="otp_error_network">No connection. Check your internet and try again.</string>
+    <string name="otp_error_too_many_requests">Too many requests. Please wait a moment and try again.</string>
+    <string name="otp_error_failed">Couldn\'t send the code. Please try again.</string>
+    <string name="otp_error_invalid_code">Invalid code. Check it and try again.</string>
+    <string name="otp_error_expired_code">That code expired. Request a new one.</string>
+    <string name="otp_error_invalid_session">Session expired. Request a new code.</string>
+    <string name="otp_error_code_used">That code was already used. Request a new one.</string>
+    <string name="otp_error_verification_failed">Couldn\'t verify the code. Please try again.</string>
     <string name="loading_profile">Please wait, loading profile…</string>
     <string name="failed_start_chat">Failed to start chat</string>
 
@@ -137,6 +189,7 @@
     <string name="group_created">Group created</string>
     <string name="group_create_failed">Failed to create group</string>
     <string name="group_create_no_permission">You don\'t have permission to create this group.</string>
+    <string name="group_add_no_permission">That person doesn\'t allow being added to groups.</string>
     <string name="group_create_no_internet">No internet. Check your connection and try again.</string>
     <string name="group_default_name">Group</string>
     <string name="group_preview_from">%1$s: %2$s</string>
@@ -153,6 +206,12 @@
 
     <!-- Group info / admin -->
     <string name="group_info">Group info</string>
+    <string name="group_photo_description">Group photo</string>
+    <string name="group_change_photo">Change photo</string>
+    <string name="group_remove_photo">Remove photo</string>
+    <string name="group_photo_updated">Group photo updated</string>
+    <string name="group_photo_removed">Group photo removed</string>
+    <string name="group_photo_failed">Couldn\'t update group photo</string>
     <string name="group_members">Members</string>
     <string name="group_add_member">Add member</string>
     <string name="group_change_name">Change group name</string>
@@ -221,6 +280,12 @@
     <string name="search_messages_hint">Search this conversation</string>
     <string name="no_message_results">No matching messages</string>
     <string name="search_recent_limit">Searching the most recent %1$d messages</string>
+    <string name="share_image">Share image</string>
+    <string name="save_image">Save image</string>
+    <string name="image_saved">Image saved</string>
+    <string name="image_save_failed">Couldn’t save image</string>
+    <string name="image_prepare_failed">Couldn’t prepare image</string>
+    <string name="image_unsupported">Saving requires Android 10 or later</string>
     <string name="notification_channel_description">New messages and group activity</string>
     <string name="notification_group_summary">New messages</string>
     <string name="notification_settings">Notification settings</string>
@@ -231,4 +296,185 @@
     <string name="preview_failed">Couldn’t update notification preview</string>
     <string name="group_mute_notifications">Mute group notifications</string>
     <string name="mute_group_dialog_title">Mute notifications for this group</string>
+
+    <!-- Account deletion -->
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_message">This permanently deletes your profile, phone number, block list, reports, and statuses. Your messages in shared chats stay as “Account deleted”. This cannot be undone.</string>
+    <string name="delete_account_recent_login">For security, sign in again before deleting your account.</string>
+    <string name="delete_account_network">No connection. Check your internet and try again.</string>
+    <string name="delete_account_failed">Couldn’t delete the account. Please try again.</string>
+    <string name="delete_account_success">Account deleted</string>
+
+    <!-- Legal documents -->
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="terms_of_service">Terms of service</string>
+    <string name="legal_notice">By continuing you agree to our terms and privacy policy.</string>
+    <string name="legal_document_unavailable">This document isn\'t available right now.</string>
+
+    <!-- Chat list organisation -->
+    <string name="search_chats_hint">Search chats</string>
+    <string name="filter_all">All</string>
+    <string name="filter_unread">Unread</string>
+    <string name="filter_groups">Groups</string>
+    <string name="archived">Archived</string>
+    <string name="back_to_chats">Back to chats</string>
+    <string name="no_archived_chats">No archived chats</string>
+    <string name="no_unread_chats">No unread chats</string>
+    <string name="no_group_chats">No groups yet</string>
+    <string name="no_chat_search_results">No matching chats</string>
+    <string name="pinned">Pinned</string>
+    <string name="pin_chat">Pin chat</string>
+    <string name="unpin_chat">Unpin chat</string>
+    <string name="archive_chat">Archive chat</string>
+    <string name="unarchive_chat">Unarchive chat</string>
+    <string name="mute_chat">Mute chat</string>
+    <string name="unmute_chat">Unmute chat</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="chat_options">Chat options</string>
+    <string name="max_pinned_chats">You can pin up to three chats</string>
+
+    <!-- Link previews (sender-generated) -->
+    <string name="generate_link_previews">Generate link previews</string>
+    <string name="link_preview_on">On</string>
+    <string name="link_preview_off">Off</string>
+    <string name="link_preview_updated">Link preview setting updated</string>
+    <string name="link_preview_failed">Couldn’t update link preview setting</string>
+    <string name="open_link">Open link</string>
+
+    <!-- Voice messages -->
+    <string name="record_voice">Record voice message</string>
+    <string name="recording">Recording…</string>
+    <string name="voice_zero_duration">0:00</string>
+    <string name="slide_to_cancel">Slide left to cancel</string>
+    <string name="release_to_send">Release to send</string>
+    <string name="release_to_cancel">Release to cancel</string>
+    <string name="record_audio_permission_required">Microphone permission is needed to record voice messages</string>
+    <string name="voice_too_short">Voice message is too short</string>
+    <string name="voice_upload_failed">Couldn’t send voice message</string>
+    <string name="voice_play">Play</string>
+    <string name="voice_pause">Pause</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="voice_message">Voice message</string>
+
+    <!-- Privacy controls -->
+    <string name="privacy">Privacy</string>
+    <string name="privacy_subtitle">Your number stays yours. Choose who can see each part of your profile.</string>
+    <string name="privacy_section_visibility">Visibility</string>
+    <string name="privacy_section_messaging">Messaging</string>
+    <string name="privacy_section_discovery">Discovery</string>
+    <string name="privacy_section_notifications">Notifications</string>
+    <string name="privacy_last_seen">Last seen and online</string>
+    <string name="privacy_profile_photo">Profile photo</string>
+    <string name="privacy_status">Status audience</string>
+    <string name="privacy_read_receipts">Read receipts and typing</string>
+    <string name="privacy_add_to_groups">Who can add me to groups</string>
+    <string name="privacy_find_by_username">Find me by username</string>
+    <string name="privacy_value_everyone">Everyone</string>
+    <string name="privacy_value_contacts">Contacts</string>
+    <string name="privacy_value_nobody">Nobody</string>
+    <string name="privacy_value_selected">Selected</string>
+    <string name="privacy_value_except">All except</string>
+    <string name="privacy_saved">Privacy settings saved</string>
+    <string name="privacy_failed">Couldn’t save privacy settings</string>
+    <string name="privacy_selected_title">Choose people</string>
+    <string name="privacy_selected_hint">Enter a user ID to add them to the list.</string>
+    <string name="privacy_selected_add">Add</string>
+    <string name="privacy_selected_empty">No one selected</string>
+    <string name="privacy_selected_count">%1$d people selected</string>
+
+    <!-- Invite links -->
+    <string name="have_invite_link">Have an invite link?</string>
+    <string name="invite_link_title">Use invite link</string>
+    <string name="invite_link_hint">Paste an invite link or code</string>
+    <string name="invite_use">Use</string>
+    <string name="invite_invalid">Invite link not valid</string>
+    <string name="invite_share">Share my invite</string>
+    <string name="invite_share_action">Share</string>
+    <string name="invite_reset">Reset my invite link</string>
+    <string name="invite_reset_action">Reset</string>
+    <string name="invite_reset_title">Reset invite link?</string>
+    <string name="invite_reset_message">The current link and code will stop working.</string>
+    <string name="invite_reset_done">Invite link reset</string>
+    <string name="invite_failed">Couldn’t load invite link</string>
+    <string name="invite_share_text">Join me on EasyChat: %1$s</string>
+
+    <!-- App lock -->
+    <string name="privacy_section_security">Security</string>
+    <string name="app_lock">App lock</string>
+    <string name="app_lock_unlock">Unlock EasyChat</string>
+    <string name="app_lock_delay">Lock after</string>
+    <string name="app_lock_immediately">Immediately</string>
+    <string name="app_lock_one_minute">After 1 minute</string>
+    <string name="app_lock_five_minutes">After 5 minutes</string>
+    <string name="app_lock_screen_privacy">Hide screen content</string>
+    <string name="app_lock_no_screen_lock_title">Set a screen lock first</string>
+    <string name="app_lock_no_screen_lock_message">App lock needs a PIN, pattern, password, or biometric. Open Settings &gt; Security &gt; Screen lock, then come back.</string>
+    <string name="app_lock_open_settings">Open settings</string>
+    <string name="app_lock_tap_to_unlock">Locked, tap to unlock</string>
+    <string name="app_lock_unlock_failed">Couldn’t unlock</string>
+    <string name="app_lock_too_many_attempts">Too many attempts. Try again later or use your device passcode.</string>
+    <string name="app_lock_logout">Log out</string>
+
+    <!-- Squads: polls -->
+    <string name="create_poll">Create poll</string>
+    <string name="poll_question_hint">Ask a question</string>
+    <string name="poll_option_hint">Option %1$d</string>
+    <string name="poll_add_option">Add option</string>
+    <string name="poll_multi_choice">Allow multiple choices</string>
+    <string name="poll_anonymous">Hide who voted</string>
+    <string name="poll_anonymous_disclosure">Names are hidden in chat, but votes are still stored with your user ID in the message. This is a display setting, not anonymous storage.</string>
+    <string name="poll_close_deadline">Close voting after</string>
+    <string-array name="poll_deadline_options">
+        <item>No deadline</item>
+        <item>1 hour</item>
+        <item>1 day</item>
+        <item>7 days</item>
+    </string-array>
+    <string name="poll_voter_count">%1$d voter</string>
+    <string name="poll_voter_count_plural">%1$d voters</string>
+    <string name="poll_who_voted">Who voted</string>
+    <string name="poll_who_voted_title">Who voted</string>
+    <string name="poll_anonymous_notice">This poll hides voter names in chat.</string>
+    <string name="poll_closed_notice">Voting has closed</string>
+    <string name="poll_invalid">Check the question and options</string>
+    <string name="poll_vote_failed">Couldn\'t save your vote</string>
+    <string name="poll_no_voters">No votes yet</string>
+
+    <!-- Squads: events -->
+    <string name="create_event">Create event</string>
+    <string name="event_title_hint">Event title</string>
+    <string name="event_location_hint">Location (optional)</string>
+    <string name="event_note_hint">Note (optional)</string>
+    <string name="event_add_end">Add an end time</string>
+    <string name="event_start_date">Start date: %1$s</string>
+    <string name="event_start_time">Start time: %1$s</string>
+    <string name="event_end_date">End date: %1$s</string>
+    <string name="event_end_time">End time: %1$s</string>
+    <string name="event_going">Going</string>
+    <string name="event_maybe">Maybe</string>
+    <string name="event_no">Can\'t go</string>
+    <string name="event_counts">%1$d going · %2$d maybe · %3$d can\'t go</string>
+    <string name="event_add_to_calendar">Add to calendar</string>
+    <string name="event_invalid">Check the title and times</string>
+    <string name="event_rsvp_failed">Couldn\'t save your response</string>
+    <string name="event_calendar_unavailable">No calendar app available</string>
+
+    <!-- Squads: pinning and roles -->
+    <string name="group_description_label">About</string>
+    <string name="group_description_empty">No description yet</string>
+    <string name="group_edit_description">Edit description</string>
+    <string name="group_description_hint">Describe this group</string>
+    <string name="group_description_invalid">Description must be at most 200 characters</string>
+    <string name="group_description_updated">Description updated</string>
+    <string name="group_admins_only">Only admins can send</string>
+    <string name="group_admins_only_denied">Only admins can send in this group</string>
+    <string name="pin_message">Pin to group</string>
+    <string name="unpin_message">Unpin message</string>
+    <string name="pinned_message_prefix">Pinned: %1$s</string>
+    <string name="pinned_message_loading">Pinned message</string>
+    <string name="group_make_admin">Make admin</string>
+    <string name="group_remove_admin">Remove admin</string>
+    <string name="group_role_updated">Member role updated</string>
 </resources>

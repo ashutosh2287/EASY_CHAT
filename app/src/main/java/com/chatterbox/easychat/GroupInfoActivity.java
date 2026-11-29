@@ -2,10 +2,12 @@ package com.chatterbox.easychat;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -13,8 +15,13 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.Switch;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -25,11 +32,18 @@ import com.chatterbox.easychat.adapter.SearchUserRecyclerAdapter;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.BlockedUsersRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
+import com.chatterbox.easychat.repository.ReportRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.ChatImageCompressor;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
+import com.chatterbox.easychat.utils.GroupPhotoPaths;
+import com.chatterbox.easychat.utils.GroupPhotoResolver;
+import com.chatterbox.easychat.utils.GroupPhotoUploader;
 import com.chatterbox.easychat.utils.MuteDurations;
+import com.chatterbox.easychat.utils.SafetyDialogs;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -39,8 +53,11 @@ import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.ListenerRegistration;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Group membership, admin controls, and leaving. Uses Firestore groups only. */
 public class GroupInfoActivity extends BaseActivity {
@@ -54,6 +71,8 @@ public class GroupInfoActivity extends BaseActivity {
 
     private GroupRepository groupRepository;
     private UserRepository userRepository;
+    private final BlockedUsersRepository blockedUsers = new BlockedUsersRepository();
+    private final ReportRepository reportRepository = new ReportRepository();
     private String groupId;
     private String myUserId;
     private String myUserName;
@@ -61,6 +80,12 @@ public class GroupInfoActivity extends BaseActivity {
 
     private TextView nameText;
     private TextView memberCountText;
+    private TextView descriptionText;
+    private ImageView groupIcon;
+    private MaterialButton changePhotoButton;
+    private MaterialButton removePhotoButton;
+    private MaterialButton editDescriptionButton;
+    private Switch adminsOnlySwitch;
     private MaterialButton changeNameButton;
     private MaterialButton addMemberButton;
     private MaterialButton muteButton;
@@ -69,6 +94,8 @@ public class GroupInfoActivity extends BaseActivity {
     private ListenerRegistration groupListener;
     private SearchUserRecyclerAdapter searchAdapter;
     private AlertDialog addMemberDialog;
+    private ActivityResultLauncher<PickVisualMediaRequest> photoPickerLauncher;
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
     private final Handler memberSearchHandler = new Handler();
     private Runnable memberSearchRunnable;
     private int memberSearchGeneration;
@@ -84,6 +111,12 @@ public class GroupInfoActivity extends BaseActivity {
 
         nameText = findViewById(R.id.group_name_text);
         memberCountText = findViewById(R.id.group_member_count_text);
+        descriptionText = findViewById(R.id.group_description_text);
+        groupIcon = findViewById(R.id.group_icon);
+        changePhotoButton = findViewById(R.id.change_photo_button);
+        removePhotoButton = findViewById(R.id.remove_photo_button);
+        editDescriptionButton = findViewById(R.id.edit_description_button);
+        adminsOnlySwitch = findViewById(R.id.admins_only_switch);
         changeNameButton = findViewById(R.id.change_name_button);
         addMemberButton = findViewById(R.id.add_member_button);
         muteButton = findViewById(R.id.mute_group_button);
@@ -99,13 +132,38 @@ public class GroupInfoActivity extends BaseActivity {
             return;
         }
 
+        photoPickerLauncher = registerForActivityResult(
+                new ActivityResultContracts.PickVisualMedia(),
+                uri -> {
+                    if (uri != null && !isDestroyed()) {
+                        uploadPhoto(uri);
+                    }
+                });
+
         membersAdapter = new GroupMembersAdapter(this, myUserId);
         membersAdapter.setOnRemoveMemberListener(this::confirmRemoveMember);
+        membersAdapter.setOnSafetyActionListener(this::showMemberSafety);
+        membersAdapter.setOnRoleToggleListener(this::toggleMemberRole);
         RecyclerView membersView = findViewById(R.id.members_recycler_view);
         membersView.setLayoutManager(new LinearLayoutManager(this));
         membersView.setAdapter(membersAdapter);
 
+        groupIcon.setOnClickListener(v -> pickPhoto());
+        changePhotoButton.setOnClickListener(v -> pickPhoto());
+        removePhotoButton.setOnClickListener(v -> removePhoto());
         changeNameButton.setOnClickListener(v -> showChangeNameDialog());
+        editDescriptionButton.setOnClickListener(v -> showDescriptionDialog());
+        adminsOnlySwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (group == null || group.isAdminsOnly() == checked) {
+                return;
+            }
+            groupRepository.setAdminsOnly(groupId, checked, task -> {
+                if (!task.isSuccessful()) {
+                    button.setChecked(!checked);
+                    AndroidUtil.showToast(this, R.string.group_action_failed);
+                }
+            });
+        });
         addMemberButton.setOnClickListener(v -> showAddMemberDialog());
         muteButton.setOnClickListener(v -> showMuteDialog());
         leaveButton.setOnClickListener(v -> confirmLeave());
@@ -154,12 +212,103 @@ public class GroupInfoActivity extends BaseActivity {
                             ? getString(R.string.group_default_name) : group.getName());
                     memberCountText.setText(getString(
                             R.string.group_members_count, group.getMembers().size()));
+                    GroupPhotoResolver.load(groupIcon, group.getPhotoUrl());
+
+                    String description = group.getDescription();
+                    descriptionText.setText(description == null || description.trim().isEmpty()
+                            ? getString(R.string.group_description_empty) : description);
+                    adminsOnlySwitch.setChecked(group.isAdminsOnly());
 
                     boolean admin = group.isAdmin(myUserId);
+                    boolean hasPhoto = group.getPhotoUrl() != null
+                            && !group.getPhotoUrl().trim().isEmpty();
+                    changePhotoButton.setVisibility(admin ? View.VISIBLE : View.GONE);
+                    removePhotoButton.setVisibility(admin && hasPhoto ? View.VISIBLE : View.GONE);
+                    editDescriptionButton.setVisibility(admin ? View.VISIBLE : View.GONE);
+                    adminsOnlySwitch.setEnabled(admin);
                     changeNameButton.setVisibility(admin ? View.VISIBLE : View.GONE);
                     addMemberButton.setVisibility(admin ? View.VISIBLE : View.GONE);
                     membersAdapter.setGroup(group, group.getMembers());
                 });
+    }
+
+    private void pickPhoto() {
+        if (group == null || !group.isAdmin(myUserId)) {
+            return;
+        }
+        photoPickerLauncher.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
+    }
+
+    private void uploadPhoto(Uri uri) {
+        if (group == null || !group.isAdmin(myUserId)) {
+            return;
+        }
+        changePhotoButton.setEnabled(false);
+        imageExecutor.execute(() -> {
+            try {
+                byte[] bytes = ChatImageCompressor.compress(this, uri).full;
+                GroupPhotoUploader.upload(groupId, bytes, myUserId,
+                        new GroupPhotoUploader.Callback() {
+                            @Override
+                            public void onSuccess() {
+                                runOnUiThread(() -> groupRepository.updateGroupPhoto(
+                                        groupId, GroupPhotoPaths.path(groupId), task -> {
+                                            changePhotoButton.setEnabled(true);
+                                            AndroidUtil.showToast(GroupInfoActivity.this,
+                                                    task.isSuccessful()
+                                                            ? R.string.group_photo_updated
+                                                            : R.string.group_photo_failed);
+                                        }));
+                            }
+
+                            @Override
+                            public void onFailure(Exception error) {
+                                Log.e(TAG, "Failed to upload group photo", error);
+                                runOnUiThread(() -> {
+                                    changePhotoButton.setEnabled(true);
+                                    AndroidUtil.showToast(GroupInfoActivity.this,
+                                            R.string.group_photo_failed);
+                                });
+                            }
+                        });
+            } catch (IOException error) {
+                Log.e(TAG, "Failed to compress group photo", error);
+                runOnUiThread(() -> {
+                    changePhotoButton.setEnabled(true);
+                    AndroidUtil.showToast(this, R.string.image_too_large);
+                });
+            }
+        });
+    }
+
+    private void removePhoto() {
+        if (group == null || !group.isAdmin(myUserId)) {
+            return;
+        }
+        removePhotoButton.setEnabled(false);
+        groupRepository.updateGroupPhoto(groupId, null, task -> {
+            if (!task.isSuccessful()) {
+                removePhotoButton.setEnabled(true);
+                AndroidUtil.showToast(this, R.string.group_photo_failed);
+                return;
+            }
+            GroupPhotoUploader.delete(groupId, new GroupPhotoUploader.Callback() {
+                @Override
+                public void onSuccess() {
+                    runOnUiThread(() -> AndroidUtil.showToast(GroupInfoActivity.this,
+                            R.string.group_photo_removed));
+                }
+
+                @Override
+                public void onFailure(Exception error) {
+                    Log.e(TAG, "Failed to delete group photo", error);
+                    runOnUiThread(() -> AndroidUtil.showToast(GroupInfoActivity.this,
+                            R.string.group_photo_removed));
+                }
+            });
+        });
     }
 
     private void showChangeNameDialog() {
@@ -191,6 +340,56 @@ public class GroupInfoActivity extends BaseActivity {
                             Intent result = new Intent();
                             result.putExtra(EXTRA_UPDATED_NAME, name);
                             setResult(Activity.RESULT_OK, result);
+                        } else {
+                            AndroidUtil.showToast(this, R.string.group_action_failed);
+                        }
+                    });
+                })
+                .show();
+    }
+
+    private void toggleMemberRole(String userId, String userName, boolean makeAdmin) {
+        if (group == null || !group.isAdmin(myUserId)) {
+            return;
+        }
+        groupRepository.setMemberRole(groupId, myUserId, userId, makeAdmin, task -> {
+            if (task.isSuccessful()) {
+                AndroidUtil.showToast(this, R.string.group_role_updated);
+            } else {
+                AndroidUtil.showToast(this, R.string.group_action_failed);
+            }
+        });
+    }
+
+    private void showDescriptionDialog() {
+        if (group == null) {
+            return;
+        }
+        EditText input = new EditText(this);
+        input.setHint(R.string.group_description_hint);
+        input.setText(group.getDescription());
+        input.setFilters(new InputFilter[] {
+                new InputFilter.LengthFilter(GroupModel.MAX_DESCRIPTION_LENGTH)
+        });
+        int padding = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(padding, padding / 2, padding, padding / 2);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.group_edit_description)
+                .setView(input)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.save, (dialog, which) -> {
+                    String description = input.getText() == null
+                            ? "" : input.getText().toString().trim();
+                    try {
+                        GroupModel.validateDescription(description);
+                    } catch (IllegalArgumentException e) {
+                        AndroidUtil.showToast(this, R.string.group_description_invalid);
+                        return;
+                    }
+                    groupRepository.updateGroupDescription(groupId, description, task -> {
+                        if (task.isSuccessful()) {
+                            AndroidUtil.showToast(this, R.string.group_description_updated);
                         } else {
                             AndroidUtil.showToast(this, R.string.group_action_failed);
                         }
@@ -410,6 +609,38 @@ public class GroupInfoActivity extends BaseActivity {
                 .show();
     }
 
+    private void showMemberSafety(String userId, String name) {
+        boolean blocked = blockedUsers.isBlocked(userId);
+        CharSequence[] options = {
+                getString(blocked ? R.string.unblock : R.string.block),
+                getString(R.string.report_action)
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        SafetyDialogs.showBlockDialog(this, blockedUsers, userId, name, null);
+                    } else {
+                        SafetyDialogs.showReportDialog(this, reportRepository, blockedUsers,
+                                userId, name, null, groupId, null, null);
+                    }
+                })
+                .show();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        blockedUsers.start(blocked -> { });
+    }
+
+    @Override
+    protected void onStop() {
+        blockedUsers.stop();
+        memberSearchHandler.removeCallbacksAndMessages(null);
+        super.onStop();
+    }
+
     private void showMuteDialog() {
         CharSequence[] options = {
                 getString(R.string.mute_off),
@@ -437,10 +668,10 @@ public class GroupInfoActivity extends BaseActivity {
                     }
                     long expiry = MuteDurations.expiryMillis(choice, System.currentTimeMillis());
                     if (expiry == 0L) {
-                        ChatNotificationPrefs.unmute(this, groupId);
+                        ChatNotificationPrefs.unmute(this, groupId, groupId);
                         AndroidUtil.showToast(this, R.string.notifications_unmuted);
                     } else {
-                        ChatNotificationPrefs.mute(this, groupId, expiry);
+                        ChatNotificationPrefs.mute(this, groupId, groupId, expiry);
                         AndroidUtil.showToast(this, R.string.notifications_muted);
                     }
                     refreshMuteState();
@@ -449,14 +680,8 @@ public class GroupInfoActivity extends BaseActivity {
     }
 
     private void refreshMuteState() {
-        boolean muted = ChatNotificationPrefs.isMuted(this, groupId);
+        boolean muted = ChatNotificationPrefs.isMutedCached(this, groupId, groupId);
         muteButton.setText(muted ? R.string.muted_state_on : R.string.group_mute_notifications);
-    }
-
-    @Override
-    protected void onStop() {
-        memberSearchHandler.removeCallbacksAndMessages(null);
-        super.onStop();
     }
 
     @Override
@@ -466,6 +691,7 @@ public class GroupInfoActivity extends BaseActivity {
             groupListener = null;
         }
         memberSearchHandler.removeCallbacksAndMessages(null);
+        imageExecutor.shutdown();
         super.onDestroy();
     }
 }

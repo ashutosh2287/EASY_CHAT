@@ -16,10 +16,12 @@ import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.WriteBatch;
+import com.chatterbox.easychat.model.PrivacySettings;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -31,7 +33,10 @@ public class UserRepository {
     private static final String TAG = "UserRepository";
     public static final int SEARCH_MIN_LENGTH = 3;
     public static final int SEARCH_LIMIT = 20;
+    public static final int MAX_AVATAR_ALLOWED_UIDS = 200;
     private final FirebaseFirestore db;
+    private final PresenceRepository presenceRepository = new PresenceRepository();
+    private final PrivacySettingsRepository privacySettingsRepository = new PrivacySettingsRepository();
 
     public UserRepository() {
         db = FirebaseFirestore.getInstance();
@@ -83,30 +88,33 @@ public class UserRepository {
         final String upperBound;
         final Query.Direction direction;
         final int limit;
+        final boolean discoverableOnly;
 
         SearchQuerySpec(String field, String lowerBound, String upperBound,
-                        Query.Direction direction, int limit) {
+                        Query.Direction direction, int limit, boolean discoverableOnly) {
             this.field = field;
             this.lowerBound = lowerBound;
             this.upperBound = upperBound;
             this.direction = direction;
             this.limit = limit;
+            this.discoverableOnly = discoverableOnly;
         }
     }
 
     static SearchQuerySpec buildSearchSpec(String rawUsername) {
         String term = normalizeSearchTerm(rawUsername);
         return new SearchQuerySpec("usernameLower", term, searchEndTerm(term),
-                Query.Direction.ASCENDING, SEARCH_LIMIT);
+                Query.Direction.ASCENDING, SEARCH_LIMIT, true);
     }
 
     /**
-     * Case-insensitive prefix query. Uses only usernameLower and the document ID, so
-     * no composite index is needed. Callers filter out the signed-in user themselves.
+     * Case-insensitive prefix query restricted to discoverable users. Callers filter
+     * out the signed-in user themselves. The composite index is in firestore.indexes.json.
      */
     public Query buildSearchQuery(String rawUsername) {
         SearchQuerySpec spec = buildSearchSpec(rawUsername);
         return getAllUsers()
+                .whereEqualTo("usernameDiscoverable", spec.discoverableOnly)
                 .whereGreaterThanOrEqualTo(spec.field, spec.lowerBound)
                 .whereLessThanOrEqualTo(spec.field, spec.upperBound)
                 .orderBy(spec.field, spec.direction)
@@ -119,20 +127,18 @@ public class UserRepository {
         void onFailure(Exception error);
     }
 
-    /** Pure prefix check used by the legacy fallback filter. */
+    /** Pure prefix check retained for callers/tests; search itself uses the index. */
     static boolean matchesSearchPrefix(String username, String normalizedTerm) {
         return normalizeSearchTerm(username).startsWith(normalizedTerm);
     }
 
     /**
-     * Case-insensitive prefix search with a read-only fallback for legacy accounts
-     * that have no `usernameLower` field. The fallback only reads public user docs
-     * already allowed by the current rules; it writes nothing and loosens no rules.
-     * Logs only query length and result counts, never typed names or user data.
+     * Case-insensitive prefix search over discoverable users only. There is no
+     * full-scan fallback: rules deny an unbounded users list. Logs only query
+     * length and result counts, never typed names or user data.
      */
     public void searchUsers(String rawUsername, SearchCallback callback) {
         int queryLength = rawUsername == null ? 0 : rawUsername.trim().length();
-        String term = normalizeSearchTerm(rawUsername);
         String myUid = getCurrentUserId();
         Log.d(TAG, "search started length=" + queryLength);
 
@@ -144,33 +150,11 @@ public class UserRepository {
                 }
                 return;
             }
-            List<UserModel> indexed = toResults(task.getResult(), null, myUid);
-            if (!indexed.isEmpty()) {
-                Log.d(TAG, "search success length=" + queryLength + " count=" + indexed.size()
-                        + " source=index");
-                if (callback != null) {
-                    callback.onSuccess(indexed);
-                }
-                return;
+            List<UserModel> results = toResults(task.getResult(), null, myUid);
+            Log.d(TAG, "search success length=" + queryLength + " count=" + results.size());
+            if (callback != null) {
+                callback.onSuccess(results);
             }
-
-            // Legacy docs are invisible to the indexed query; scan public docs once.
-            Log.d(TAG, "index empty, fallback scan length=" + queryLength);
-            getAllUsers().get().addOnCompleteListener(fallback -> {
-                if (!fallback.isSuccessful()) {
-                    logSearchFailure(queryLength, fallback.getException());
-                    if (callback != null) {
-                        callback.onFailure(fallback.getException());
-                    }
-                    return;
-                }
-                List<UserModel> results = toResults(fallback.getResult(), term, myUid);
-                Log.d(TAG, "search success length=" + queryLength + " count=" + results.size()
-                        + " source=fallback");
-                if (callback != null) {
-                    callback.onSuccess(results);
-                }
-            });
         });
     }
 
@@ -184,8 +168,8 @@ public class UserRepository {
     }
 
     /**
-     * Maps a snapshot to at most SEARCH_LIMIT users, excludes my own account, and
-     * optionally applies a client-side prefix filter for the legacy fallback.
+     * Maps a snapshot to at most SEARCH_LIMIT users and excludes my own account.
+     * The optional prefix filter is retained for pure helper callers.
      */
     static List<UserModel> toResults(QuerySnapshot snapshot, String fallbackTerm, String myUid) {
         List<UserModel> results = new ArrayList<>();
@@ -304,11 +288,64 @@ public class UserRepository {
         return exception.getClass().getSimpleName() + ": " + exception.getMessage();
     }
 
-    public void updateProfilePic(String imageUrl, OnCompleteListener<Void> callback) {
-        DocumentReference ref = getCurrentUserDetails();
-        if (ref != null) {
-            ref.update("profilePic", imageUrl).addOnCompleteListener(callback);
+    /**
+     * Writes the avatar path and its audience to owner-only docs. {@code audience}
+     * is a PrivacySettings audience; for contacts-only, pass the allowed viewers
+     * (at most MAX_AVATAR_ALLOWED_UIDS) so Storage can resolve the download URL.
+     */
+    public void updateProfilePic(String storagePath, String audience, List<String> allowedUids,
+                                 OnCompleteListener<Void> callback) {
+        String uid = getCurrentUserId();
+        if (uid == null || storagePath == null || storagePath.isEmpty()) {
+            if (callback != null) {
+                callback.onComplete(Tasks.forException(
+                        new IllegalArgumentException("User and avatar path are required")));
+            }
+            return;
         }
+
+        Map<String, Object> photo = new HashMap<>();
+        photo.put("storagePath", storagePath);
+        photo.put("updatedAt", FieldValue.serverTimestamp());
+
+        Map<String, Object> access = new HashMap<>();
+        access.put("ownerUid", uid);
+        access.put("audience", audience == null ? PrivacySettings.CONTACTS : audience);
+        access.put("allowedUids", normalizeAvatarAllowedUids(allowedUids));
+        access.put("updatedAt", FieldValue.serverTimestamp());
+
+        DocumentReference userRef = getUserReference(uid);
+        WriteBatch batch = db.batch();
+        batch.set(userRef.collection("private_data").document("profilePhoto"), photo);
+        batch.set(db.collection("avatarAccess").document(uid + ".jpg"), access);
+        batch.commit().addOnCompleteListener(task -> {
+            if (callback != null) {
+                callback.onComplete(task);
+            }
+        });
+    }
+
+    /** Kept for existing callers; defaults to contacts-only with no allowed viewers. */
+    public void updateProfilePic(String storagePath, OnCompleteListener<Void> callback) {
+        updateProfilePic(storagePath, PrivacySettings.CONTACTS, Collections.emptyList(), callback);
+    }
+
+    /** Dedupes and caps the allowed viewer list to the rules' 200-uid bound. */
+    static List<String> normalizeAvatarAllowedUids(List<String> uids) {
+        List<String> result = new ArrayList<>();
+        if (uids == null) {
+            return result;
+        }
+        for (String uid : uids) {
+            if (uid == null || uid.isEmpty() || result.contains(uid)) {
+                continue;
+            }
+            result.add(uid);
+            if (result.size() >= MAX_AVATAR_ALLOWED_UIDS) {
+                break;
+            }
+        }
+        return result;
     }
 
     public void updateFcmToken(String token, OnCompleteListener<Void> callback) {
@@ -327,34 +364,55 @@ public class UserRepository {
 
     /** Controls whether Cloud Functions include message text in push payloads. */
     public void updateNotifyPreview(boolean enabled, OnCompleteListener<Void> callback) {
-        DocumentReference ref = getCurrentUserDetails();
-        if (ref != null) {
-            ref.update("notifyPreview", enabled).addOnCompleteListener(callback);
-        }
+        updatePrivacyFlag(true, enabled, callback);
     }
 
-    /** Updates the user's last-seen timestamp (used for "online" status). */
-    public void updateLastSeen(String userId, OnCompleteListener<Void> callback) {
-        DocumentReference ref = getUserReference(userId);
-        if (ref != null) {
-            Task<Void> task = ref.update("lastSeenTimestamp", FieldValue.serverTimestamp());
-            if (callback != null) {
-                task.addOnCompleteListener(callback);
+    /** Controls whether the sender fetches link metadata before sending a message. */
+    public void updateGenerateLinkPreviews(boolean enabled, OnCompleteListener<Void> callback) {
+        updatePrivacyFlag(false, enabled, callback);
+    }
+
+    /** Rules require a complete, valid settings document for every write. */
+    private void updatePrivacyFlag(boolean notify, boolean enabled, OnCompleteListener<Void> callback) {
+        privacySettingsRepository.getMine().addOnCompleteListener(task -> {
+            PrivacySettings settings = task.isSuccessful() && task.getResult() != null
+                    ? task.getResult() : PrivacySettings.defaults();
+            if (notify) {
+                settings.setNotifyPreview(enabled);
+            } else {
+                settings.setLinkPreviews(enabled);
             }
+            Task<Void> save = privacySettingsRepository.saveMine(settings);
+            if (callback != null) {
+                save.addOnCompleteListener(callback);
+            }
+        });
+    }
+
+    /** Updates the owner-only last-seen doc, never the public user document. */
+    public void updateLastSeen(String userId, OnCompleteListener<Void> callback) {
+        Task<Void> task = presenceRepository.updateLastSeen(userId);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
         }
     }
 
-    /** Formats a user's last-seen as "Online" (recent) or the shared 12-hour clock label. */
-    public static String formatLastSeen(UserModel user) {
-        if (user == null || user.getLastSeenTimestamp() == null) {
+    /** Formats a last-seen as "Online" (recent) or the shared 12-hour clock label. */
+    public static String formatLastSeen(Timestamp ts) {
+        if (ts == null) {
             return null;
         }
         long now = System.currentTimeMillis();
-        long lastSeen = user.getLastSeenTimestamp().toDate().getTime();
+        long lastSeen = ts.toDate().getTime();
         if (now - lastSeen < 5 * 60 * 1000) {
             return "Online";
         }
-        return TimeFormatUtils.formatTime(user.getLastSeenTimestamp());
+        return TimeFormatUtils.formatTime(ts);
+    }
+
+    /** Legacy model reads keep working; new writes go to private_data/presence. */
+    public static String formatLastSeen(UserModel user) {
+        return user == null ? null : formatLastSeen(user.getLastSeenTimestamp());
     }
 
     public void createUser(String userId, String phone, String username, OnCompleteListener<Void> callback) {
@@ -364,7 +422,7 @@ public class UserRepository {
         userData.put("usernameLower", normalizeUsername(username));
         userData.put("userId", userId);
         userData.put("createdTimestamp", FieldValue.serverTimestamp());
-        userData.put("profilePic", "profilePics/default_profile_pic.png");
+        userData.put("usernameDiscoverable", true);
         ref.set(userData).addOnCompleteListener(callback);
         // Phone number is stored in an owner-only subcollection
         // (see users/{userId}/private_data/phone in app/firestore.rules).

@@ -7,7 +7,7 @@
     "node": "20"
   },
   "scripts": {
-    "test": "node --test test/notificationLogic.test.js"
+    "test": "node --test test/notificationLogic.test.js test/deleteAccountLogic.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

@@ -1,6 +1,7 @@
 package com.chatterbox.easychat;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.util.Log;
 import android.content.res.ColorStateList;
@@ -23,16 +24,27 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
-import com.bumptech.glide.Glide;
 import com.google.android.material.button.MaterialButton;
+import com.chatterbox.easychat.model.PrivacySettings;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.DeleteAccountRepository;
+import com.chatterbox.easychat.repository.InviteRepository;
+import com.chatterbox.easychat.repository.PrivacySettingsRepository;
+import com.chatterbox.easychat.repository.StatusRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.utils.DeleteAccountErrors;
+import com.chatterbox.easychat.utils.InviteLink;
+import com.chatterbox.easychat.utils.LegalDocuments;
+import com.google.firebase.functions.FirebaseFunctionsException;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.storage.FirebaseStorage;
 import com.google.firebase.storage.StorageReference;
 import com.google.firebase.storage.UploadTask;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 public class ProfileFragment extends Fragment {
@@ -48,12 +60,19 @@ public class ProfileFragment extends Fragment {
     Button updateProfileBtn;
     ProgressBar progressBar;
     View logoutBtn;
+    View deleteAccountBtn;
     MaterialButton previewToggleBtn;
+    MaterialButton linkPreviewToggleBtn;
 
     boolean notifyPreview = true;
+    boolean generateLinkPreviews = true;
     UserModel currentUserModel;
     UserRepository userRepository;
     AuthRepository authRepository;
+    DeleteAccountRepository deleteAccountRepository;
+    private final PrivacySettingsRepository privacyRepository = new PrivacySettingsRepository();
+    private final StatusRepository statusRepository = new StatusRepository();
+    private final InviteRepository inviteRepository = new InviteRepository();
 
     private ActivityResultLauncher<Intent> imagePickerLauncher;
 
@@ -74,10 +93,13 @@ public class ProfileFragment extends Fragment {
         updateProfileBtn = view.findViewById(R.id.profile_update_btn);
         progressBar = view.findViewById(R.id.profile_progress_bar);
         logoutBtn = view.findViewById(R.id.logout_btn);
+        deleteAccountBtn = view.findViewById(R.id.delete_account_btn);
         View notificationSettingsBtn = view.findViewById(R.id.notification_settings_btn);
         previewToggleBtn = view.findViewById(R.id.preview_toggle_btn);
+        linkPreviewToggleBtn = view.findViewById(R.id.link_preview_toggle_btn);
         userRepository = new UserRepository();
         authRepository = new AuthRepository();
+        deleteAccountRepository = new DeleteAccountRepository();
 
         getUserData();
 
@@ -93,8 +115,18 @@ public class ProfileFragment extends Fragment {
             // Clear the push token while still authenticated, then sign out.
             userRepository.clearFcmToken(task -> finishLogout());
         });
+        deleteAccountBtn.setOnClickListener(v -> confirmDeleteAccount());
+        view.findViewById(R.id.privacy_btn).setOnClickListener(
+                v -> startActivity(new Intent(getContext(), PrivacyActivity.class)));
+        view.findViewById(R.id.share_invite_btn).setOnClickListener(v -> shareInvite());
+        view.findViewById(R.id.reset_invite_btn).setOnClickListener(v -> confirmResetInvite());
+        view.findViewById(R.id.privacy_policy_btn).setOnClickListener(
+                v -> openLegalDocument(LegalDocuments.PRIVACY));
+        view.findViewById(R.id.terms_of_service_btn).setOnClickListener(
+                v -> openLegalDocument(LegalDocuments.TERMS));
         notificationSettingsBtn.setOnClickListener(v -> openNotificationSettings());
         previewToggleBtn.setOnClickListener(v -> toggleNotifyPreview());
+        linkPreviewToggleBtn.setOnClickListener(v -> toggleGenerateLinkPreviews());
         updatePreviewButton();
 
         // Theme toggle: cycle system -> light -> dark
@@ -129,6 +161,82 @@ public class ProfileFragment extends Fragment {
         startActivity(intent);
     }
 
+    private void confirmDeleteAccount() {
+        if (!authRepository.hasRecentLogin()) {
+            new AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.delete_account_title)
+                    .setMessage(R.string.delete_account_recent_login)
+                    .setPositiveButton(R.string.logout, (dialog, which) -> finishLogout())
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.delete_account_title)
+                .setMessage(R.string.delete_account_message)
+                .setPositiveButton(R.string.delete_account, (dialog, which) -> deleteAccount())
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void deleteAccount() {
+        setInProgress(true);
+        deleteAccountRepository.delete().addOnCompleteListener(task -> {
+            setInProgress(false);
+            if (task.isSuccessful()) {
+                AndroidUtil.showToast(getContext(), R.string.delete_account_success);
+                finishLogout();
+                return;
+            }
+            Exception error = task.getException();
+            Log.e(TAG, "Account deletion failed", error);
+            String code = error instanceof FirebaseFunctionsException
+                    ? ((FirebaseFunctionsException) error).getCode().name() : null;
+            AndroidUtil.showToast(getContext(), DeleteAccountErrors.forCode(code));
+        });
+    }
+
+    private void shareInvite() {
+        String uid = userRepository.getCurrentUserId();
+        if (uid == null) {
+            AndroidUtil.showToast(getContext(), R.string.not_signed_in);
+            return;
+        }
+        inviteRepository.myCode().addOnCompleteListener(task -> {
+            if (!task.isSuccessful() || task.getResult() == null) {
+                AndroidUtil.showToast(getContext(), R.string.invite_failed);
+                return;
+            }
+            String link = InviteLink.build(uid, task.getResult());
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, getString(R.string.invite_share_text, link));
+            startActivity(Intent.createChooser(send, getString(R.string.invite_share)));
+        });
+    }
+
+    private void confirmResetInvite() {
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.invite_reset_title)
+                .setMessage(R.string.invite_reset_message)
+                .setPositiveButton(R.string.invite_reset, (dialog, which) -> resetInvite())
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void resetInvite() {
+        inviteRepository.resetMyCode().addOnCompleteListener(task -> {
+            AndroidUtil.showToast(getContext(), task.isSuccessful()
+                    ? R.string.invite_reset_done : R.string.invite_failed);
+        });
+    }
+
+    private void openLegalDocument(String document) {
+        Intent intent = new Intent(getContext(), LegalDocumentActivity.class);
+        intent.putExtra(LegalDocuments.EXTRA_DOCUMENT, document);
+        startActivity(intent);
+    }
+
     private void openNotificationSettings() {
         if (getContext() == null) {
             return;
@@ -159,9 +267,28 @@ public class ProfileFragment extends Fragment {
         });
     }
 
+    private void toggleGenerateLinkPreviews() {
+        boolean next = !generateLinkPreviews;
+        generateLinkPreviews = next;
+        updatePreviewButton();
+        userRepository.updateGenerateLinkPreviews(next, task -> {
+            if (!task.isSuccessful()) {
+                generateLinkPreviews = !next;
+                updatePreviewButton();
+                AndroidUtil.showToast(getContext(), R.string.link_preview_failed);
+                return;
+            }
+            AndroidUtil.showToast(getContext(), R.string.link_preview_updated);
+        });
+    }
+
     private void updatePreviewButton() {
         if (previewToggleBtn != null) {
             previewToggleBtn.setText(notifyPreview ? R.string.preview_on : R.string.preview_off);
+        }
+        if (linkPreviewToggleBtn != null) {
+            linkPreviewToggleBtn.setText(generateLinkPreviews
+                    ? R.string.link_preview_on : R.string.link_preview_off);
         }
     }
 
@@ -184,32 +311,34 @@ public class ProfileFragment extends Fragment {
 
         // Upload the image
         profilePicRef.putFile(imageUri).addOnCompleteListener(task -> {
-            if (task.isSuccessful()) {
-                profilePicRef.getDownloadUrl().addOnCompleteListener(downloadUrlTask -> {
-                    if (downloadUrlTask.isSuccessful() && downloadUrlTask.getResult() != null) {
-                        String imageUrl = downloadUrlTask.getResult().toString();
-                        updateProfilePictureInFirestore(imageUrl);
-                    } else {
-                        AndroidUtil.showToast(getContext(), R.string.failed_get_image_url);
-                        setInProgress(false);
-                    }
-                });
-            } else {
+            if (!task.isSuccessful()) {
                 AndroidUtil.showToast(getContext(), R.string.image_upload_failed);
                 setInProgress(false);
+                return;
             }
-        });
-    }
-
-    private void updateProfilePictureInFirestore(String imageUrl) {
-        currentUserModel.setProfilePic(imageUrl);
-        currentUserModel.updateProfilePictureInFirestore(getContext(), imageUrl, userRepository, task -> {
-            setInProgress(false);
-            if (task.isSuccessful()) {
-                AndroidUtil.showToast(getContext(), R.string.profile_pic_updated);
-            } else {
-                AndroidUtil.showToast(getContext(), R.string.failed_update_profile_pic);
-            }
+            String path = "profilePics/" + currentUserModel.getUserId() + ".jpg";
+            privacyRepository.getMine().addOnCompleteListener(privacyTask -> {
+                PrivacySettings privacy = privacyTask.isSuccessful() && privacyTask.getResult() != null
+                        ? privacyTask.getResult() : PrivacySettings.defaults();
+                statusRepository.chatContacts().addOnCompleteListener(contactsTask -> {
+                    List<String> allowed = new ArrayList<>();
+                    if (contactsTask.isSuccessful() && contactsTask.getResult() != null) {
+                        for (StatusRepository.Contact contact : contactsTask.getResult()) {
+                            if (allowed.size() >= UserRepository.MAX_AVATAR_ALLOWED_UIDS) {
+                                break;
+                            }
+                            allowed.add(contact.userId);
+                        }
+                    }
+                    userRepository.updateProfilePic(path, privacy.getProfilePhoto(), allowed,
+                            result -> {
+                                setInProgress(false);
+                                AvatarResolver.clear(currentUserModel.getUserId());
+                                AndroidUtil.showToast(getContext(), result.isSuccessful()
+                                        ? R.string.profile_pic_updated : R.string.failed_update_profile_pic);
+                            });
+                });
+            });
         });
     }
 
@@ -286,8 +415,13 @@ public class ProfileFragment extends Fragment {
             }
             DocumentSnapshot snapshot = task.getResult();
             currentUserModel = snapshot.toObject(UserModel.class);
-            notifyPreview = !Boolean.FALSE.equals(snapshot.getBoolean("notifyPreview"));
-            updatePreviewButton();
+            privacyRepository.getMine().addOnCompleteListener(privacyTask -> {
+                PrivacySettings privacy = privacyTask.isSuccessful() && privacyTask.getResult() != null
+                        ? privacyTask.getResult() : PrivacySettings.defaults();
+                notifyPreview = privacy.isNotifyPreview();
+                generateLinkPreviews = privacy.isLinkPreviews();
+                updatePreviewButton();
+            });
             if (currentUserModel == null) {
                 AndroidUtil.showToast(getContext(), R.string.failed_load_user_data);
                 return;
@@ -320,17 +454,7 @@ public class ProfileFragment extends Fragment {
                     phoneInputEdit.setEnabled(false);
                 }
 
-                // Load profile picture from Firestore or use default
-                String profilePicUrl = currentUserModel.getProfilePic();
-                if (profilePicUrl != null && !profilePicUrl.isEmpty() && getContext() != null) {
-                    Glide.with(getContext())
-                            .load(profilePicUrl)
-                            .placeholder(R.drawable.ic_person_placeholder)
-                            .error(R.drawable.ic_person_placeholder)
-                            .into(profilePic);
-                } else if (getContext() != null) {
-                    profilePic.setImageResource(R.drawable.ic_person_placeholder);
-                }
+                AvatarResolver.load(profilePic, ownerUid, R.drawable.ic_person_placeholder);
             }
         });
     }
@@ -441,27 +565,4 @@ public class ProfileFragment extends Fragment {
         }
     }
 
-    public void loadOtherUserProfile(String userId) {
-        // Fetch user details from Firestore using the user's ID
-        userRepository.getUserReference(userId)
-                .get()
-                .addOnCompleteListener(task -> {
-                    if (task.isSuccessful() && task.getResult() != null) {
-                        UserModel user = task.getResult().toObject(UserModel.class);
-                        if (user != null) {
-                            // Get the profile picture URL
-                            String profilePicUrl = user.getProfilePic();
-
-                            // Load it using Glide into the ImageView
-                            Glide.with(requireContext())
-                                    .load(profilePicUrl)  // URL of the profile pic
-                                    .placeholder(R.drawable.ic_person_placeholder)
-                                    .error(R.drawable.ic_person_placeholder)
-                                    .into(profilePic);  // ImageView where you want to display the profile pic
-                        }
-                    } else {
-                        AndroidUtil.showToast(getContext(), R.string.failed_load_user_data);
-                    }
-                });
-    }
 }

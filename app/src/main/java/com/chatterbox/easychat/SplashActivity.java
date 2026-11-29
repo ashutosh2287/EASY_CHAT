@@ -2,6 +2,7 @@ package com.chatterbox.easychat;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Log;
@@ -12,6 +13,7 @@ import android.widget.TextView;
 
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
+import com.chatterbox.easychat.repository.InviteRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
 
@@ -25,6 +27,7 @@ public class SplashActivity extends BaseActivity {
     private static final String TAG = "SplashActivity";
     private final AuthRepository authRepository = new AuthRepository();
     private final UserRepository userRepository = new UserRepository();
+    private final InviteRepository inviteRepository = new InviteRepository();
 
     private ImageView logoImage;
     private TextView logoText;
@@ -42,6 +45,16 @@ public class SplashActivity extends BaseActivity {
         startLogoAnimation();
 
         if (isFinishing()) {
+            return;
+        }
+
+        Uri inviteUri = getIntent().getData();
+        if (inviteUri != null) {
+            if (!authRepository.isLoggedIn()) {
+                startDefaultFlow();
+                return;
+            }
+            openInvite(inviteUri.toString());
             return;
         }
 
@@ -92,6 +105,22 @@ public class SplashActivity extends BaseActivity {
         } else {
             startDefaultFlow();
         }
+    }
+
+    private void openInvite(String raw) {
+        inviteRepository.resolve(raw).addOnCompleteListener(task -> {
+            if (isFinishing()) {
+                return;
+            }
+            if (!task.isSuccessful() || task.getResult() == null) {
+                AndroidUtil.showToast(this, R.string.invite_invalid);
+                startDefaultFlow();
+                return;
+            }
+            Intent chatIntent = new Intent(this, ChatActivity.class);
+            AndroidUtil.passUserModelAsIntent(chatIntent, task.getResult());
+            openMainThen(chatIntent);
+        });
     }
 
     private void openMainThen(Intent chatIntent) {

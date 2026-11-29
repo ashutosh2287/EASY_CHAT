@@ -15,6 +15,7 @@ import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.chatterbox.easychat.model.ChatMessageModel;
 import com.chatterbox.easychat.model.ChatroomModel;
+import com.chatterbox.easychat.utils.MessageTombstone;
 
 import java.util.HashMap;
 import java.util.List;
@@ -77,11 +78,68 @@ public class MessageRepository {
 
     public void sendMessageWithServerTimestamp(String chatroomId, String message, String senderId,
                                                OnCompleteListener<DocumentReference> callback) {
+        sendMessageWithServerTimestamp(chatroomId, message, senderId, null, false, callback);
+    }
+
+    public void sendMessageWithServerTimestamp(String chatroomId, String message, String senderId,
+                                               Map<String, Object> replyTo,
+                                               OnCompleteListener<DocumentReference> callback) {
+        sendMessageWithServerTimestamp(chatroomId, message, senderId, replyTo, false, callback);
+    }
+
+    public void sendMessageWithServerTimestamp(String chatroomId, String message, String senderId,
+                                               Map<String, Object> replyTo, boolean forwarded,
+                                               OnCompleteListener<DocumentReference> callback) {
+        sendMessageWithServerTimestamp(chatroomId, message, senderId, replyTo, forwarded,
+                null, callback);
+    }
+
+    /** Text send with the sender-generated link preview attached, when available. */
+    public void sendMessageWithServerTimestamp(String chatroomId, String message, String senderId,
+                                               Map<String, Object> replyTo, boolean forwarded,
+                                               Map<String, Object> linkPreview,
+                                               OnCompleteListener<DocumentReference> callback) {
         Map<String, Object> messageData = new HashMap<>();
         messageData.put("message", message);
         messageData.put("senderId", senderId);
         messageData.put("timestamp", FieldValue.serverTimestamp());
+        if (replyTo != null) {
+            messageData.put("replyTo", replyTo);
+        }
+        if (forwarded) {
+            messageData.put("forwarded", true);
+        }
+        if (linkPreview != null) {
+            messageData.put("linkPreview", linkPreview);
+        }
         getChatroomMessageReference(chatroomId).add(messageData).addOnCompleteListener(callback);
+    }
+
+    /** Writes a voice document under the id already used for its Storage path. */
+    public void sendVoiceMessage(String chatroomId, String messageId, String senderId,
+                                 String storagePath, long durationMs,
+                                 Map<String, Object> replyTo,
+                                 OnCompleteListener<Void> callback) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("senderId", senderId);
+        data.put("type", "voice");
+        data.put("timestamp", FieldValue.serverTimestamp());
+        data.put("storagePath", storagePath);
+        data.put("durationMs", durationMs);
+        if (replyTo != null) {
+            data.put("replyTo", replyTo);
+        }
+        getChatroomMessageReference(chatroomId).document(messageId)
+                .set(data).addOnCompleteListener(callback);
+    }
+
+    /** Writes an image document under the id already used for its Storage paths. */
+    public void sendImageMessage(String chatroomId, String messageId,
+                                 Map<String, Object> messageData,
+                                 OnCompleteListener<Void> callback) {
+        getChatroomMessageReference(chatroomId).document(messageId)
+                .set(messageData)
+                .addOnCompleteListener(callback);
     }
 
     public void getChatroom(String chatroomId, OnCompleteListener<DocumentSnapshot> callback) {
@@ -96,11 +154,31 @@ public class MessageRepository {
                 .addOnCompleteListener(callback);
     }
 
+    /** Writes only the caller's reaction key; null removes it. */
+    public void updateReaction(String chatroomId, String messageId, String userId,
+                               String emoji, OnCompleteListener<Void> callback) {
+        if (userId == null || userId.isEmpty()) {
+            return;
+        }
+        Object value = emoji == null ? FieldValue.delete() : emoji;
+        getChatroomMessageReference(chatroomId).document(messageId)
+                .update("reactions." + userId, value)
+                .addOnCompleteListener(callback);
+    }
+
     /** Deletes a single message (either participant, per security rules). */
     public void deleteMessage(String chatroomId, String messageId,
                               OnCompleteListener<Void> callback) {
         getChatroomMessageReference(chatroomId).document(messageId)
                 .delete()
+                .addOnCompleteListener(callback);
+    }
+
+    /** Replaces a message with a tombstone instead of removing the document. */
+    public void tombstoneMessage(String chatroomId, String messageId, String senderId,
+                                 OnCompleteListener<Void> callback) {
+        getChatroomMessageReference(chatroomId).document(messageId)
+                .update(MessageTombstone.updates(senderId))
                 .addOnCompleteListener(callback);
     }
 

@@ -14,6 +14,9 @@ public final class ChatListEntry {
     private final String id;
     private final ChatroomModel chatroom;
     private final GroupModel group;
+    private ChatPrefs prefs;
+    private boolean pinnedInList;
+    private long unreadCount;
 
     private ChatListEntry(Kind kind, String id, ChatroomModel chatroom, GroupModel group) {
         this.kind = kind;
@@ -53,5 +56,33 @@ public final class ChatListEntry {
     /** Null while the room has no messages yet; those rows sort last. */
     public Timestamp getLastMessageTimestamp() {
         return isGroup() ? group.getLastMessageTimestamp() : chatroom.getLastMessageTimestamp();
+    }
+
+    public ChatPrefs getPrefs() {
+        return prefs;
+    }
+
+    public void setPrefs(ChatPrefs prefs) {
+        this.prefs = prefs;
+    }
+
+    public boolean isPinned() {
+        return pinnedInList;
+    }
+
+    public void setPinnedInList(boolean pinnedInList) {
+        this.pinnedInList = pinnedInList;
+    }
+
+    public boolean isMuted() {
+        return prefs != null && prefs.isMuted(System.currentTimeMillis());
+    }
+
+    public long getUnreadCount() {
+        return unreadCount;
+    }
+
+    public void setUnreadCount(long unreadCount) {
+        this.unreadCount = Math.max(0L, unreadCount);
     }
 }

@@ -151,5 +151,38 @@
             android:layout_marginTop="16dp"
             android:indeterminateTint="?attr/colorPrimary"
             android:visibility="gone" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:text="@string/legal_notice"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/privacy_policy_btn"
+                style="@style/Widget.EasyChat.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/privacy_policy"
+                android:textAllCaps="false" />
+
+            <Button
+                android:id="@+id/terms_of_service_btn"
+                style="@style/Widget.EasyChat.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/terms_of_service"
+                android:textAllCaps="false" />
+
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

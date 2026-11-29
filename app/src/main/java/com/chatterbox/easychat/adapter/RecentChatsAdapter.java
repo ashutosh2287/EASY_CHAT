@@ -1,6 +1,8 @@
 package com.chatterbox.easychat.adapter;
 
 import android.content.Context;
+import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,14 +12,18 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.R;
+import com.google.firebase.Timestamp;
 import com.chatterbox.easychat.model.ChatListEntry;
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
+import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.utils.GroupPhotoResolver;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
+import com.chatterbox.easychat.utils.UnreadCounts;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,12 +35,15 @@ import java.util.Objects;
  */
 public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.ChatViewHolder> {
 
+    private static final Typeface UNREAD_NAME_TYPEFACE =
+            Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
     public interface OnChatroomClickListener {
         void onChatroomClick(ChatroomModel model, String documentId);
     }
 
-    public interface OnChatroomLongClickListener {
-        void onChatroomLongClick(ChatroomModel model);
+    public interface OnChatLongClickListener {
+        void onChatLongClick(ChatListEntry entry);
     }
 
     public interface OnGroupClickListener {
@@ -47,7 +56,7 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
     private final List<ChatListEntry> entries = new ArrayList<>();
 
     private OnChatroomClickListener chatroomClickListener;
-    private OnChatroomLongClickListener chatroomLongClickListener;
+    private OnChatLongClickListener chatLongClickListener;
     private OnGroupClickListener groupClickListener;
 
     public RecentChatsAdapter(Context context, String myUserId) {
@@ -59,8 +68,8 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         this.chatroomClickListener = listener;
     }
 
-    public void setOnChatroomLongClickListener(OnChatroomLongClickListener listener) {
-        this.chatroomLongClickListener = listener;
+    public void setOnChatLongClickListener(OnChatLongClickListener listener) {
+        this.chatLongClickListener = listener;
     }
 
     public void setOnGroupClickListener(OnGroupClickListener listener) {
@@ -87,7 +96,7 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
     public void onBindViewHolder(@NonNull ChatViewHolder holder, int position) {
         ChatListEntry entry = entries.get(position);
         if (entry.isGroup()) {
-            bindGroup(holder, entry.getGroup());
+            bindGroup(holder, entry);
         } else {
             bindChatroom(holder, entry);
         }
@@ -98,24 +107,73 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         return entries.size();
     }
 
-    private void bindGroup(ChatViewHolder holder, GroupModel group) {
+    private void bindGroup(ChatViewHolder holder, ChatListEntry entry) {
+        GroupModel group = entry.getGroup();
         holder.usernameText.setText(group.getName() == null
                 ? context.getString(R.string.group_default_name) : group.getName());
         holder.lastMessageText.setText(groupPreview(group));
+        applyVoicePreview(holder, group.getLastMessageType(), group.getLastMessageDurationMs());
         holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(group.getLastMessageTimestamp()));
         holder.lastSeenText.setVisibility(View.GONE);
-        holder.unreadBadge.setVisibility(View.GONE);
+        applyUnreadStyle(holder, entry.getUnreadCount());
+        applyPrefsBadges(holder, entry);
 
-        holder.profilePic.setImageResource(R.drawable.ic_group);
-        holder.profilePic.setScaleType(ImageView.ScaleType.CENTER);
         holder.profilePic.setColorFilter(null);
+        GroupPhotoResolver.load(holder.profilePic, group.getPhotoUrl());
 
         holder.itemView.setOnClickListener(v -> {
             if (groupClickListener != null) {
                 groupClickListener.onGroupClick(group);
             }
         });
-        holder.itemView.setOnLongClickListener(v -> false);
+        holder.itemView.setOnLongClickListener(v -> notifyLongClick(entry));
+    }
+
+    private void applyVoicePreview(ChatViewHolder holder, String type, long durationMs) {
+        boolean voice = "voice".equals(type);
+        holder.voiceIcon.setVisibility(voice ? View.VISIBLE : View.GONE);
+        holder.voiceDuration.setVisibility(voice ? View.VISIBLE : View.GONE);
+        if (voice) {
+            holder.voiceDuration.setText(TimeFormatUtils.formatDuration(durationMs));
+        }
+    }
+
+    private void applyPrefsBadges(ChatViewHolder holder, ChatListEntry entry) {
+        holder.pinIcon.setVisibility(entry.isPinned() ? View.VISIBLE : View.GONE);
+        holder.muteIcon.setVisibility(entry.isMuted() ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean notifyLongClick(ChatListEntry entry) {
+        if (chatLongClickListener == null) {
+            return false;
+        }
+        chatLongClickListener.onChatLongClick(entry);
+        return true;
+    }
+
+    /** Unread rows keep normal preview text but emphasize the name, time, and badge. */
+    private void applyUnreadStyle(ChatViewHolder holder, long count) {
+        String label = UnreadCounts.label(count);
+        boolean unread = !label.isEmpty();
+        holder.usernameText.setTypeface(unread ? UNREAD_NAME_TYPEFACE : Typeface.DEFAULT);
+        holder.lastMessageText.setTextColor(themeColor(
+                unread ? com.google.android.material.R.attr.colorOnSurface
+                       : com.google.android.material.R.attr.colorOnSurfaceVariant));
+        holder.lastMessageTime.setTextColor(themeColor(
+                unread ? androidx.appcompat.R.attr.colorPrimary
+                       : com.google.android.material.R.attr.colorOnSurfaceVariant));
+        if (unread) {
+            holder.unreadBadge.setText(label);
+            holder.unreadBadge.setVisibility(View.VISIBLE);
+        } else {
+            holder.unreadBadge.setVisibility(View.GONE);
+        }
+    }
+
+    private int themeColor(int attribute) {
+        TypedValue value = new TypedValue();
+        context.getTheme().resolveAttribute(attribute, value, true);
+        return value.data;
     }
 
     /**
@@ -177,28 +235,20 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         holder.usernameText.setText(otherUserName);
         holder.lastMessageText.setText(sentByMe
                 ? context.getString(R.string.you_prefix) + preview : preview);
+        applyVoicePreview(holder, model.getLastMessageType(), model.getLastMessageDurationMs());
         holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
+        applyUnreadStyle(holder, entry.getUnreadCount());
+        applyPrefsBadges(holder, entry);
 
         holder.profilePic.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Glide.with(context)
-                .load(otherUserPic)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person_placeholder)
-                .error(R.drawable.ic_person_placeholder)
-                .into(holder.profilePic);
+        AvatarResolver.load(holder.profilePic, otherUserId, R.drawable.ic_person_placeholder);
 
         holder.itemView.setOnClickListener(v -> {
             if (chatroomClickListener != null) {
                 chatroomClickListener.onChatroomClick(model, entry.getId());
             }
         });
-        holder.itemView.setOnLongClickListener(v -> {
-            if (chatroomLongClickListener != null && otherUserId != null) {
-                chatroomLongClickListener.onChatroomLongClick(model);
-                return true;
-            }
-            return false;
-        });
+        holder.itemView.setOnLongClickListener(v -> notifyLongClick(entry));
         fetchLastSeen(holder, otherUserId);
     }
 
@@ -208,19 +258,15 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
             holder.lastSeenText.setVisibility(View.GONE);
             return;
         }
-        userRepository.getUser(otherUserId, task -> {
-            if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
-                UserModel other = task.getResult().toObject(UserModel.class);
-                if (other != null) {
-                    String status = UserRepository.formatLastSeen(other);
-                    if (status != null) {
-                        holder.lastSeenText.setText(status);
-                        holder.lastSeenText.setVisibility(View.VISIBLE);
-                        return;
-                    }
-                }
+        new PresenceRepository().getLastSeen(otherUserId, task -> {
+            Timestamp lastSeen = task.isSuccessful() ? task.getResult() : null;
+            String status = UserRepository.formatLastSeen(lastSeen);
+            if (status != null) {
+                holder.lastSeenText.setText(status);
+                holder.lastSeenText.setVisibility(View.VISIBLE);
+            } else {
+                holder.lastSeenText.setVisibility(View.GONE);
             }
-            holder.lastSeenText.setVisibility(View.GONE);
         });
     }
 
@@ -244,6 +290,10 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         final TextView lastSeenText;
         final TextView unreadBadge;
         final ImageView profilePic;
+        final ImageView pinIcon;
+        final ImageView muteIcon;
+        final ImageView voiceIcon;
+        final TextView voiceDuration;
 
         ChatViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -253,6 +303,10 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
             lastSeenText = itemView.findViewById(R.id.last_seen_text);
             unreadBadge = itemView.findViewById(R.id.unread_badge);
             profilePic = itemView.findViewById(R.id.profile_pic_image_view);
+            pinIcon = itemView.findViewById(R.id.chat_pin_icon);
+            muteIcon = itemView.findViewById(R.id.chat_mute_icon);
+            voiceIcon = itemView.findViewById(R.id.chat_voice_icon);
+            voiceDuration = itemView.findViewById(R.id.chat_voice_duration);
         }
     }
 }

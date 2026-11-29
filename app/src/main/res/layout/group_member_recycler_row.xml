@@ -36,6 +36,27 @@
         android:visibility="gone" />
 
     <ImageButton
+        android:id="@+id/member_role_button"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/group_make_admin"
+        android:padding="10dp"
+        android:src="@drawable/ic_person"
+        android:visibility="gone"
+        app:tint="?attr/colorOnSurfaceVariant" />
+
+    <ImageButton
+        android:id="@+id/member_safety_button"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/member_actions"
+        android:padding="10dp"
+        android:src="@drawable/ic_info"
+        app:tint="?attr/colorOnSurfaceVariant" />
+
+    <ImageButton
         android:id="@+id/remove_member_button"
         android:layout_width="40dp"
         android:layout_height="40dp"
