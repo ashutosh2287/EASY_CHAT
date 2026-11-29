@@ -1,6 +1,6 @@
 "use strict";
 
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const { initializeApp } = require("firebase-admin/app");
@@ -11,6 +11,7 @@ const { getStorage } = require("firebase-admin/storage");
 
 const logic = require("./src/notificationLogic");
 const deletion = require("./src/deleteAccountLogic");
+const avatar = require("./src/avatarAccessLogic");
 
 initializeApp();
 
@@ -209,6 +210,100 @@ exports.onGroupMessageCreated = onDocumentCreated(
       messageType: message.type || "text",
     });
     await deliver(recipients, payload);
+  }
+);
+
+// ---------------------------------------------------------------------------
+// avatarAccess.allowedUids sync (Admin SDK; Firestore rules stay owner-only).
+// ---------------------------------------------------------------------------
+
+const avatarRef = (ownerUid) => db.doc(`avatarAccess/${ownerUid}.jpg`);
+const blockRef = (ownerUid, blockedUid) =>
+  db.doc(`users/${ownerUid}/blocked/${blockedUid}`);
+
+async function applyAvatarContactUpdates(updates) {
+  const valid = updates.filter((update) =>
+    avatar.validUid(update.ownerUid)
+    && avatar.validUid(update.otherUid)
+    && update.ownerUid !== update.otherUid
+    && (update.action === "add" || update.action === "remove"));
+
+  for (const update of valid) {
+    await db.runTransaction(async (transaction) => {
+      const ref = avatarRef(update.ownerUid);
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists) {
+        return;
+      }
+      const access = snapshot.data();
+      if (!avatar.isContactsAccess(access)) {
+        return;
+      }
+
+      const before = avatar.normalizeAllowed(update.ownerUid, access.allowedUids);
+      let after = before;
+      if (update.action === "add") {
+        if ((await transaction.get(blockRef(update.ownerUid, update.otherUid))).exists) {
+          return;
+        }
+        after = avatar.addAllowed(update.ownerUid, before, update.otherUid);
+      } else {
+        after = avatar.removeAllowed(update.ownerUid, before, update.otherUid);
+      }
+
+      if (avatar.changed(before, after)) {
+        transaction.update(ref, {
+          allowedUids: after,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  }
+}
+
+async function hasSharedChatroom(a, b) {
+  if (!avatar.validUid(a) || !avatar.validUid(b) || a === b) {
+    return false;
+  }
+  const sorted = [a, b].sort();
+  const snapshots = await db.getAll(
+    db.doc(`chatrooms/${sorted[0]}_${sorted[1]}`),
+    db.doc(`chatrooms/${sorted[1]}_${sorted[0]}`));
+  return snapshots.some((snapshot) =>
+    snapshot.exists && avatar.roomHasUsers(snapshot.data(), a, b));
+}
+
+function roomContactUpdates(snapshot, action) {
+  const room = snapshot && snapshot.data ? snapshot.data() : null;
+  return avatar.accessPairs(room).map((pair) => ({ ...pair, action }));
+}
+
+exports.onChatroomCreatedForAvatarAccess = onDocumentCreated(
+  "chatrooms/{chatroomId}",
+  async (event) => applyAvatarContactUpdates(roomContactUpdates(event.data, "add"))
+);
+
+exports.onChatroomDeletedForAvatarAccess = onDocumentDeleted(
+  "chatrooms/{chatroomId}",
+  async (event) => applyAvatarContactUpdates(roomContactUpdates(event.data, "remove"))
+);
+
+exports.onBlockCreatedForAvatarAccess = onDocumentCreated(
+  "users/{ownerId}/blocked/{blockedUid}",
+  async (event) => applyAvatarContactUpdates(
+    avatar.blockPairs(event.params.ownerId, event.params.blockedUid)
+      .map((pair) => ({ ...pair, action: "remove" })))
+);
+
+exports.onBlockDeletedForAvatarAccess = onDocumentDeleted(
+  "users/{ownerId}/blocked/{blockedUid}",
+  async (event) => {
+    const { ownerId, blockedUid } = event.params;
+    if (!(await hasSharedChatroom(ownerId, blockedUid))) {
+      return;
+    }
+    await applyAvatarContactUpdates(
+      avatar.blockPairs(ownerId, blockedUid).map((pair) => ({ ...pair, action: "add" })));
   }
 );
 
