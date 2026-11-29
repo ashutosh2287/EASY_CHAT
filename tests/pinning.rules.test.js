@@ -109,9 +109,10 @@ test("adminsOnly: only admins toggle it, and then only admins post content", asy
       targetUserId: BOB,
     }));
 
-  // Leaving and being added must still work in a restricted group.
-  await assertSucceeds(testEnv.authenticatedContext(BOB).firestore()
-    .doc(`${GROUP}/messages/system1`).set({
+  // A standalone "left" message is no longer enough: the same batch must remove
+  // the author from the group.
+  await assertFails(testEnv.authenticatedContext(BOB).firestore()
+    .doc(`${GROUP}/messages/fake-leave`).set({
       senderId: BOB,
       senderName: BOB,
       timestamp: serverTimestamp(),
@@ -119,6 +120,24 @@ test("adminsOnly: only admins toggle it, and then only admins post content", asy
       systemEvent: "left",
       targetUserId: BOB,
     }));
+
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const leaveBatch = bobDb.batch();
+  leaveBatch.update(bobDb.doc(GROUP), { members: [ALICE] });
+  leaveBatch.set(bobDb.doc(`${GROUP}/messages/real-leave`), {
+    senderId: BOB,
+    senderName: BOB,
+    timestamp: serverTimestamp(),
+    type: "system",
+    systemEvent: "left",
+    targetUserId: BOB,
+  });
+  await assertSucceeds(leaveBatch.commit());
+
+  // Restore membership for the rest of the assertions.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(GROUP).update({ members: [ALICE, BOB] });
+  });
 
   await assertSucceeds(updateGroup(ALICE, { adminsOnly: false }));
   await assertSucceeds(sendText(BOB, "after-off"));

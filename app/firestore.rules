@@ -859,13 +859,19 @@ service cloud.firestore {
                       (exists(groupPath()) && hasCaller(get(groupPath()).data))
                       || (existsAfter(groupPath()) && hasCaller(getAfter(groupPath()).data))
                     )
-                 // System events stay allowed; in an admins-only group only the
-                 // member's own leave event can bypass the send restriction.
+                 // System events stay allowed; in an admins-only group the leave
+                 // bypass requires the same batch to remove the author, so a
+                 // standalone fake "left" message is rejected.
                  && (request.resource.data.get('type', '') == 'system'
-                     ? !(exists(groupPath()) && adminOnlySend(get(groupPath()).data))
-                       && !(existsAfter(groupPath()) && adminOnlySend(getAfter(groupPath()).data))
-                       || (request.resource.data.get('systemEvent', '') == 'left'
-                           && request.resource.data.get('targetUserId', '') == request.auth.uid)
+                     ? (
+                         !(exists(groupPath()) && adminOnlySend(get(groupPath()).data))
+                         && !(existsAfter(groupPath()) && adminOnlySend(getAfter(groupPath()).data))
+                       ) || (
+                         request.resource.data.get('systemEvent', '') == 'left'
+                         && request.resource.data.get('targetUserId', '') == request.auth.uid
+                         && existsAfter(groupPath())
+                         && !getAfter(groupPath()).data.get('members', []).hasAny([request.auth.uid])
+                       )
                      : !(
                        (exists(groupPath()) && adminOnlySend(get(groupPath()).data))
                        || (existsAfter(groupPath()) && adminOnlySend(getAfter(groupPath()).data))
