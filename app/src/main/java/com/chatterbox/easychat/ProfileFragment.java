@@ -51,6 +51,8 @@ public class ProfileFragment extends Fragment {
 
     private static final String TAG = "ProfileFragment";
 
+    public static final String ARG_SETTINGS_MODE = "settings_mode";
+
     AvatarView profilePic;
     View avatarEditBadge;
     TextView usernameDisplay;
@@ -83,6 +85,16 @@ public class ProfileFragment extends Fragment {
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_profile, container, false);
+        boolean settingsMode = getArguments() != null
+                && getArguments().getBoolean(ARG_SETTINGS_MODE, false);
+        View settingsButton = view.findViewById(R.id.settings_btn);
+        view.findViewById(R.id.profile_header).setVisibility(settingsMode ? View.GONE : View.VISIBLE);
+        settingsButton.setVisibility(settingsMode ? View.GONE : View.VISIBLE);
+        view.findViewById(R.id.settings_content).setVisibility(settingsMode ? View.VISIBLE : View.GONE);
+        if (!settingsMode) {
+            settingsButton.setOnClickListener(v ->
+                    startActivity(new Intent(requireContext(), SettingsActivity.class)));
+        }
         usernameDisplay = view.findViewById(R.id.profile_username);
         phoneDisplay = view.findViewById(R.id.profile_phone);
         profilePic = view.findViewById(R.id.profile_image_view);
