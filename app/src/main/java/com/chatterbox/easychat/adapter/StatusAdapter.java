@@ -11,7 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.StatusItem;
-import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.ui.AvatarView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +46,7 @@ public class StatusAdapter extends RecyclerView.Adapter<StatusAdapter.StatusView
 
     static class StatusViewHolder extends RecyclerView.ViewHolder {
         final View ringFrame;
-        final ImageView avatar;
+        final AvatarView avatar;
         final ImageView addBadge;
         final TextView name;
 
@@ -90,7 +90,7 @@ public class StatusAdapter extends RecyclerView.Adapter<StatusAdapter.StatusView
                 ? R.drawable.status_ring_seen : R.drawable.status_ring_unseen);
         holder.addBadge.setVisibility(entry.mine && entry.latest == null ? View.VISIBLE : View.GONE);
 
-        AvatarResolver.load(holder.avatar, entry.ownerId, R.drawable.ic_person_placeholder);
+        holder.avatar.setUser(entry.ownerId, entry.name);
 
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {

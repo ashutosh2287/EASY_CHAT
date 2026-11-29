@@ -26,8 +26,8 @@ import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.ReportRepository;
 import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.chatterbox.easychat.utils.AvatarResolver;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
 import com.chatterbox.easychat.utils.MuteDurations;
 import com.chatterbox.easychat.utils.SafetyDialogs;
@@ -64,7 +64,7 @@ public class ContactInfoActivity extends BaseActivity {
     private final BlockedUsersRepository blockedUsers = new BlockedUsersRepository();
     private final ReportRepository reportRepository = new ReportRepository();
 
-    private ImageView avatar;
+    private AvatarView avatar;
     private TextView nameText;
     private TextView statusText;
     private TextView phoneText;
@@ -199,7 +199,7 @@ public class ContactInfoActivity extends BaseActivity {
     }
 
     private void loadAvatar() {
-        AvatarResolver.load(avatar, otherUserId, R.drawable.ic_person_placeholder);
+        avatar.setUser(otherUserId, otherUsername);
     }
 
     private void loadPhone() {

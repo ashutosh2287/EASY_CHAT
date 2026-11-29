@@ -28,7 +28,7 @@
             app:tint="?attr/colorControlNormal" />
 
         <include
-            android:id="@+id/profile_pic_layout"
+            android:id="@+id/profile_pic_image_view"
             layout="@layout/profile_pic_view"
             android:layout_width="@dimen/chat_avatar_size"
             android:layout_height="@dimen/chat_avatar_size"
@@ -57,7 +57,7 @@
             android:background="?attr/selectableItemBackground"
             android:layout_marginStart="@dimen/spacing_3"
             android:layout_marginEnd="@dimen/spacing_1"
-            android:layout_toEndOf="@id/profile_pic_layout"
+            android:layout_toEndOf="@id/profile_pic_image_view"
             android:layout_toStartOf="@id/group_info_btn"
             android:orientation="vertical">
 
@@ -68,8 +68,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/chat_header_placeholder"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:textColor="?attr/colorOnSurface"
-                android:textSize="17sp"
                 android:textStyle="normal"
                 tools:text="Contact name" />
 
@@ -118,6 +118,7 @@
         android:layout_below="@id/typing_indicator"
         android:background="?attr/colorSecondaryContainer"
         android:clickable="true"
+        android:foreground="?attr/selectableItemBackground"
         android:ellipsize="end"
         android:focusable="true"
         android:maxLines="1"

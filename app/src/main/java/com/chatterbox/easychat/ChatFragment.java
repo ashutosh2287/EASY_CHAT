@@ -1,11 +1,18 @@
 package com.chatterbox.easychat;
 
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.ProgressBar;
@@ -15,12 +22,16 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 
 import com.chatterbox.easychat.adapter.RecentChatsAdapter;
@@ -77,6 +88,9 @@ public class ChatFragment extends Fragment {
     TextInputEditText chatSearchInput;
     FloatingActionButton searchFab;
     ProgressBar loadingProgress;
+    View loadingPlaceholder;
+    AlphaAnimation loadingPulse;
+    ItemTouchHelper swipeHelper;
     ChatroomRepository chatroomRepository;
     GroupRepository groupRepository;
     ChatPrefsRepository chatPrefsRepository;
@@ -115,6 +129,11 @@ public class ChatFragment extends Fragment {
         filterChips = view.findViewById(R.id.filter_chips);
         chatSearchInput = view.findViewById(R.id.chat_search_input);
         loadingProgress = view.findViewById(R.id.loading_progress);
+        loadingPlaceholder = view.findViewById(R.id.loading_placeholder);
+        loadingPulse = new AlphaAnimation(0.45f, 1f);
+        loadingPulse.setDuration(650L);
+        loadingPulse.setRepeatCount(Animation.INFINITE);
+        loadingPulse.setRepeatMode(Animation.REVERSE);
         searchFab = view.findViewById(R.id.search_fab);
         searchFab.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), SearchUserActivity.class)));
@@ -216,6 +235,10 @@ public class ChatFragment extends Fragment {
         adapter.setOnGroupClickListener(this::openGroup);
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setAdapter(adapter);
+        if (swipeHelper == null) {
+            swipeHelper = new ItemTouchHelper(new ChatSwipeCallback());
+            swipeHelper.attachToRecyclerView(recyclerView);
+        }
 
         stopChatListeners();
         chatroomsById.clear();
@@ -513,10 +536,10 @@ public class ChatFragment extends Fragment {
                 .show();
     }
 
-    private void togglePin(ChatListEntry entry, boolean pinned) {
+    private boolean togglePin(ChatListEntry entry, boolean pinned) {
         if (!pinned) {
             chatPrefsRepository.setPinned(myUserId, entry.getId(), false);
-            return;
+            return true;
         }
         int pinnedCount = 0;
         for (ChatPrefs pref : ChatNotificationPrefs.snapshot().values()) {
@@ -526,9 +549,32 @@ public class ChatFragment extends Fragment {
         }
         if (pinnedCount >= ChatListMerger.MAX_PINNED) {
             AndroidUtil.showToast(requireContext(), R.string.max_pinned_chats);
-            return;
+            return false;
         }
         chatPrefsRepository.setPinned(myUserId, entry.getId(), true);
+        return true;
+    }
+
+    private void setArchivedWithUndo(ChatListEntry entry, boolean archived) {
+        chatPrefsRepository.setArchived(myUserId, entry.getId(), archived);
+        if (!archived) {
+            return;
+        }
+        View root = requireActivity().findViewById(R.id.main_root);
+        if (root == null) {
+            root = getView();
+        }
+        if (root == null) {
+            return;
+        }
+        Snackbar snackbar = Snackbar.make(root, R.string.chat_archived, Snackbar.LENGTH_LONG)
+                .setAction(R.string.undo, v ->
+                        chatPrefsRepository.setArchived(myUserId, entry.getId(), false));
+        View bottomNav = requireActivity().findViewById(R.id.bottom_navigation);
+        if (bottomNav != null) {
+            snackbar.setAnchorView(bottomNav);
+        }
+        snackbar.show();
     }
 
     private void showMuteDialogForChat(ChatListEntry entry, boolean muted) {
@@ -765,14 +811,131 @@ public class ChatFragment extends Fragment {
                 .show();
     }
 
+    private class ChatSwipeCallback extends ItemTouchHelper.SimpleCallback {
+
+        private boolean hapticFired;
+
+        ChatSwipeCallback() {
+            super(0, ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT);
+        }
+
+        @Override
+        public boolean onMove(@NonNull RecyclerView recyclerView,
+                              @NonNull RecyclerView.ViewHolder viewHolder,
+                              @NonNull RecyclerView.ViewHolder target) {
+            return false;
+        }
+
+        @Override
+        public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+            hapticFired = false;
+            int position = viewHolder.getBindingAdapterPosition();
+            ChatListEntry entry = adapter == null ? null : adapter.entryAt(position);
+            if (entry == null || myUserId == null) {
+                return;
+            }
+            if (direction == ItemTouchHelper.RIGHT) {
+                ChatPrefs pref = ChatNotificationPrefs.snapshot().get(entry.getId());
+                boolean pinned = pref != null && pref.isPinned();
+                if (!togglePin(entry, !pinned) && position != RecyclerView.NO_POSITION) {
+                    adapter.notifyItemChanged(position);
+                }
+            } else if (direction == ItemTouchHelper.LEFT) {
+                setArchivedWithUndo(entry, true);
+            }
+        }
+
+        @Override
+        public void clearView(@NonNull RecyclerView recyclerView,
+                              @NonNull RecyclerView.ViewHolder viewHolder) {
+            super.clearView(recyclerView, viewHolder);
+            hapticFired = false;
+        }
+
+        @Override
+        public float getSwipeThreshold(@NonNull RecyclerView.ViewHolder viewHolder) {
+            return 0.75f;
+        }
+
+        @Override
+        public float getSwipeEscapeVelocity(float defaultValue) {
+            // shortcut: distance-only commit prevents accidental diagonal scroll swipes,
+            // upgrade if fast flick gestures are wanted later.
+            return Float.MAX_VALUE;
+        }
+
+        @Override
+        public void onChildDraw(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView,
+                                @NonNull RecyclerView.ViewHolder viewHolder,
+                                float dX, float dY, int actionState,
+                                boolean isCurrentlyActive) {
+            super.onChildDraw(canvas, recyclerView, viewHolder, dX, dY, actionState,
+                    isCurrentlyActive);
+            Context context = getContext();
+            if (context == null || actionState != ItemTouchHelper.ACTION_STATE_SWIPE || dX == 0f) {
+                return;
+            }
+            View itemView = viewHolder.itemView;
+            boolean pin = dX > 0f;
+            int background = themeColor(context, pin
+                    ? com.google.android.material.R.attr.colorPrimaryContainer
+                    : com.google.android.material.R.attr.colorSecondaryContainer);
+            int foreground = themeColor(context, pin
+                    ? com.google.android.material.R.attr.colorOnPrimaryContainer
+                    : com.google.android.material.R.attr.colorOnSecondaryContainer);
+            float left = pin ? itemView.getLeft() : itemView.getRight() + dX;
+            float right = pin ? itemView.getLeft() + dX : itemView.getRight();
+            canvas.save();
+            canvas.clipRect(left, itemView.getTop(), right, itemView.getBottom());
+            canvas.drawColor(background);
+            canvas.restore();
+
+            int size = context.getResources().getDimensionPixelSize(R.dimen.icon_size_medium);
+            int padding = context.getResources().getDimensionPixelSize(R.dimen.spacing_4);
+            if (Math.abs(dX) >= size) {
+                Drawable icon = ContextCompat.getDrawable(context,
+                        pin ? R.drawable.ic_pin : R.drawable.ic_archive);
+                if (icon != null) {
+                    icon = DrawableCompat.wrap(icon).mutate();
+                    DrawableCompat.setTint(icon, foreground);
+                    int iconLeft = pin ? itemView.getLeft() + padding
+                            : itemView.getRight() - padding - size;
+                    int top = itemView.getTop() + (itemView.getHeight() - size) / 2;
+                    icon.setBounds(iconLeft, top, iconLeft + size, top + size);
+                    icon.draw(canvas);
+                }
+            }
+            if (isCurrentlyActive && !hapticFired
+                    && Math.abs(dX) >= itemView.getWidth() * getSwipeThreshold(viewHolder)) {
+                itemView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY,
+                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                hapticFired = true;
+            }
+        }
+
+        private int themeColor(Context context, int attribute) {
+            TypedValue value = new TypedValue();
+            context.getTheme().resolveAttribute(attribute, value, true);
+            return value.data;
+        }
+    }
+
     void showLoading() {
         if (loadingProgress != null) loadingProgress.setVisibility(View.VISIBLE);
+        if (loadingPlaceholder != null && loadingPlaceholder.getVisibility() != View.VISIBLE) {
+            loadingPlaceholder.setVisibility(View.VISIBLE);
+            loadingPlaceholder.startAnimation(loadingPulse);
+        }
         if (recyclerView != null) recyclerView.setVisibility(View.GONE);
         if (emptyState != null) emptyState.setVisibility(View.GONE);
     }
 
     void hideLoading() {
         if (loadingProgress != null) loadingProgress.setVisibility(View.GONE);
+        if (loadingPlaceholder != null) {
+            loadingPlaceholder.setVisibility(View.GONE);
+            loadingPlaceholder.clearAnimation();
+        }
     }
 
     void showEmptyState() {
@@ -808,6 +971,7 @@ public class ChatFragment extends Fragment {
     public void onDestroyView() {
         stopChatListeners();
         ChatNotificationPrefs.stopObserving();
+        if (loadingPlaceholder != null) loadingPlaceholder.clearAnimation();
         if (isAdded()) {
             requireActivity().setTitle(R.string.chats);
         }

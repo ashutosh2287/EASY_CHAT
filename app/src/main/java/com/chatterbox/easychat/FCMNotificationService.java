@@ -9,6 +9,7 @@ import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.ChatForegroundTracker;
@@ -132,7 +133,8 @@ public class FCMNotificationService extends FirebaseMessagingService {
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.notification_icon)
+                .setSmallIcon(R.drawable.ic_notification_small)
+                .setColor(ContextCompat.getColor(this, R.color.my_primary))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -145,7 +147,8 @@ public class FCMNotificationService extends FirebaseMessagingService {
 
         if (conversationKey != null) {
             NotificationCompat.Builder summary = new NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.notification_icon)
+                    .setSmallIcon(R.drawable.ic_notification_small)
+                    .setColor(ContextCompat.getColor(this, R.color.my_primary))
                     .setContentTitle(title)
                     .setContentText(getString(R.string.notification_group_summary))
                     .setGroup(conversationKey)

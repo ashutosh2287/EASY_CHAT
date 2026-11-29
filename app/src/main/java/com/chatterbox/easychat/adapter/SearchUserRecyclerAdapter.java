@@ -12,7 +12,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.ChatActivity;
 import com.chatterbox.easychat.ChatroomIdGenerator;
 import com.chatterbox.easychat.R;
@@ -116,7 +116,7 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
 
         holder.usernameText.setText(username);
 
-        AvatarResolver.load(holder.profilePic, model.getUserId(), R.drawable.default_profile_pic);
+        holder.profilePic.setUser(model.getUserId(), model.getUsername());
 
         boolean isSelected = selectionListener != null
                 && model.getUserId() != null && selectedIds.contains(model.getUserId());
@@ -215,7 +215,7 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
 
     static class UserModelViewHolder extends RecyclerView.ViewHolder {
         final TextView usernameText;
-        final ImageView profilePic;
+        final AvatarView profilePic;
         final ImageView selectionCheck;
 
         UserModelViewHolder(@NonNull View itemView) {

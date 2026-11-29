@@ -13,7 +13,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -33,6 +32,7 @@ import com.chatterbox.easychat.repository.InviteRepository;
 import com.chatterbox.easychat.repository.PrivacySettingsRepository;
 import com.chatterbox.easychat.repository.StatusRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.AvatarResolver;
 import com.chatterbox.easychat.utils.DeleteAccountErrors;
@@ -51,7 +51,7 @@ public class ProfileFragment extends Fragment {
 
     private static final String TAG = "ProfileFragment";
 
-    ImageView profilePic;
+    AvatarView profilePic;
     View avatarEditBadge;
     TextView usernameDisplay;
     TextView phoneDisplay;
@@ -454,7 +454,7 @@ public class ProfileFragment extends Fragment {
                     phoneInputEdit.setEnabled(false);
                 }
 
-                AvatarResolver.load(profilePic, ownerUid, R.drawable.ic_person_placeholder);
+                profilePic.setUser(ownerUid, currentUserModel.getUsername());
             }
         });
     }

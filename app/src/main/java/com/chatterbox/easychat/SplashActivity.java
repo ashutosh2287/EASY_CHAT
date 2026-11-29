@@ -4,22 +4,14 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
 import android.util.Log;
-import android.view.animation.AccelerateDecelerateInterpolator;
-import android.widget.ImageView;
-import android.widget.ProgressBar;
-import android.widget.TextView;
 
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.InviteRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
-
-import com.google.android.gms.tasks.OnCompleteListener;
-import com.google.android.gms.tasks.Task;
-import com.google.firebase.firestore.DocumentSnapshot;
+import com.chatterbox.easychat.utils.OnboardingPrefs;
 
 @SuppressLint("CustomSplashScreen")
 public class SplashActivity extends BaseActivity {
@@ -29,20 +21,9 @@ public class SplashActivity extends BaseActivity {
     private final UserRepository userRepository = new UserRepository();
     private final InviteRepository inviteRepository = new InviteRepository();
 
-    private ImageView logoImage;
-    private TextView logoText;
-    private ProgressBar loadingProgress;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_splash);
-
-        logoImage = findViewById(R.id.logo_image);
-        logoText = findViewById(R.id.logo_text);
-        loadingProgress = findViewById(R.id.loading_progress);
-
-        startLogoAnimation();
 
         if (isFinishing()) {
             return;
@@ -132,52 +113,21 @@ public class SplashActivity extends BaseActivity {
         finish();
     }
 
-    private void startLogoAnimation() {
-        logoImage.setAlpha(0f);
-        logoImage.setScaleX(0.5f);
-        logoImage.setScaleY(0.5f);
-
-        logoText.setAlpha(0f);
-        logoText.setTranslationY(30f);
-
-        loadingProgress.setAlpha(0f);
-
-        logoImage.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(600)
-                .setInterpolator(new AccelerateDecelerateInterpolator())
-                .setStartDelay(100)
-                .start();
-
-        logoText.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(500)
-                .setInterpolator(new AccelerateDecelerateInterpolator())
-                .setStartDelay(400)
-                .start();
-
-        loadingProgress.animate()
-                .alpha(1f)
-                .setDuration(400)
-                .setStartDelay(800)
-                .start();
-    }
-
     private void startDefaultFlow() {
-        new Handler().postDelayed(() -> {
-            if (isFinishing()) {
-                return;
-            }
-            if (authRepository.isLoggedIn()) {
-                startActivity(new Intent(SplashActivity.this, MainActivity.class));
-            } else {
-                startActivity(new Intent(SplashActivity.this, LoginPhoneNumberActivity.class));
-            }
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-            finish();
-        }, 1200);
+        Class<?> target;
+        switch (OnboardingPrefs.nextDestination(authRepository.isLoggedIn(), OnboardingPrefs.isDone(this))) {
+            case OnboardingPrefs.DEST_MAIN:
+                target = MainActivity.class;
+                break;
+            case OnboardingPrefs.DEST_ONBOARDING:
+                target = OnboardingActivity.class;
+                break;
+            default:
+                target = LoginPhoneNumberActivity.class;
+                break;
+        }
+        startActivity(new Intent(this, target));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        finish();
     }
 }

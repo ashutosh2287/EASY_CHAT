@@ -31,14 +31,10 @@
             android:paddingTop="@dimen/spacing_3"
             android:paddingEnd="@dimen/spacing_3">
 
-            <com.google.android.material.imageview.ShapeableImageView
+            <com.chatterbox.easychat.ui.AvatarView
                 android:id="@+id/status_viewer_avatar"
                 android:layout_width="@dimen/avatar_size_medium"
-                android:layout_height="@dimen/avatar_size_medium"
-                android:contentDescription="@string/status"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_person_placeholder"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
+                android:layout_height="@dimen/avatar_size_medium" />
 
             <TextView
                 android:id="@+id/status_viewer_name"

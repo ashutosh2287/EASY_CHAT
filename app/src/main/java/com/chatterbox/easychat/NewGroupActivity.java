@@ -10,7 +10,6 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -26,6 +25,7 @@ import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.ChatImageCompressor;
 import com.chatterbox.easychat.utils.GroupPhotoPaths;
@@ -54,7 +54,7 @@ public class NewGroupActivity extends BaseActivity {
 
     private TextInputLayout nameLayout;
     private TextInputEditText nameInput;
-    private ImageView photoPreview;
+    private AvatarView photoPreview;
     private android.widget.TextView selectionHint;
     private ChipGroup selectedChipGroup;
     private TextInputLayout searchLayout;
@@ -94,6 +94,7 @@ public class NewGroupActivity extends BaseActivity {
         nameLayout = findViewById(R.id.group_name_layout);
         nameInput = findViewById(R.id.group_name_input);
         photoPreview = findViewById(R.id.group_photo_preview);
+        photoPreview.setGroup(null, null, null);
         selectionHint = findViewById(R.id.group_no_members_hint);
         selectedChipGroup = findViewById(R.id.selected_members);
         searchLayout = findViewById(R.id.group_search_layout);
@@ -122,8 +123,7 @@ public class NewGroupActivity extends BaseActivity {
                 uri -> {
                     if (uri != null && !isDestroyed()) {
                         pendingPhotoUri = uri;
-                        photoPreview.setImageURI(uri);
-                        photoPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        photoPreview.setLocalImage(uri);
                     }
                 });
         photoPreview.setOnClickListener(v -> photoPickerLauncher.launch(
@@ -291,6 +291,7 @@ public class NewGroupActivity extends BaseActivity {
         for (UserModel user : selectedUsers.values()) {
             Chip chip = new Chip(this);
             chip.setText(user.getUsername());
+            AvatarView.bindChip(chip, user.getUserId(), user.getUsername());
             chip.setCloseIconVisible(true);
             chip.setOnCloseIconClickListener(v -> {
                 selectedUsers.remove(user.getUserId());

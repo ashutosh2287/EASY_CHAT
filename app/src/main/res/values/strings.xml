@@ -1,11 +1,27 @@
 <resources>
     <string name="app_name">EasyChat</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_page_1">Page 1 of 3</string>
+    <string name="onboarding_page_2">Page 2 of 3</string>
+    <string name="onboarding_page_3">Page 3 of 3</string>
+    <string name="onboarding_title_1">Your number stays yours</string>
+    <string name="onboarding_body_1">Chat with a username. Your phone number is never shown to strangers.</string>
+    <string name="onboarding_title_2">You decide who sees you</string>
+    <string name="onboarding_body_2">Control your last seen, photo and status, and lock the app whenever you want.</string>
+    <string name="onboarding_title_3">Calm by design</string>
+    <string name="onboarding_body_3">Groups, statuses and quiet notifications, without the noise.</string>
+    <string name="onboarding_art_1">Illustration of a private username chat</string>
+    <string name="onboarding_art_2">Illustration of a lock controlling visibility</string>
+    <string name="onboarding_art_3">Illustration of a quiet group conversation</string>
     <string name="chats">Chats</string>
     <string name="profile">Profile</string>
     <string name="search">Search</string>
     <string name="developed_by_ashutosh_anand">Developed by Ashutosh Anand</string>
     <string name="hello_blank_fragment">Hello blank fragment</string>
     <string name="profile_pic_description">Profile Picture</string>
+    <string name="avatar">Avatar</string>
+    <string name="avatar_of">Avatar of %1$s</string>
     <string name="no_chats_yet">No chats yet</string>
     <string name="start_new_chat">Start a new chat</string>
     <string name="theme_light">Light</string>
@@ -328,6 +344,8 @@
     <string name="unpin_chat">Unpin chat</string>
     <string name="archive_chat">Archive chat</string>
     <string name="unarchive_chat">Unarchive chat</string>
+    <string name="chat_archived">Chat archived</string>
+    <string name="undo">Undo</string>
     <string name="mute_chat">Mute chat</string>
     <string name="unmute_chat">Unmute chat</string>
     <string name="mark_read">Mark as read</string>

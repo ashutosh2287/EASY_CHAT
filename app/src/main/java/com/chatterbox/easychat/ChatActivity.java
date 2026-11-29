@@ -32,7 +32,6 @@ import android.widget.ImageButton;
 import android.widget.ListView;
 import android.widget.Spinner;
 import android.widget.LinearLayout;
-import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -71,6 +70,7 @@ import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.PrivacySettingsRepository;
 import com.chatterbox.easychat.repository.ReportRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.BlockedUsers;
 import com.chatterbox.easychat.utils.ChatForegroundTracker;
@@ -79,7 +79,6 @@ import com.chatterbox.easychat.utils.ChatImageUploader;
 import com.chatterbox.easychat.utils.ChatImageUrlResolver;
 import com.chatterbox.easychat.utils.ChatListMerger;
 import com.chatterbox.easychat.utils.ForwardTargets;
-import com.chatterbox.easychat.utils.GroupPhotoResolver;
 import com.chatterbox.easychat.utils.ImageMessageFactory;
 import com.chatterbox.easychat.utils.LinkPreviewFetcher;
 import com.chatterbox.easychat.utils.MessageTombstone;
@@ -166,7 +165,7 @@ public class ChatActivity extends BaseActivity {
     private boolean readReceiptsEnabled = true;
     private final VoiceRecorder voiceRecorder = new VoiceRecorder();
     private final VoiceUploader voiceUploader = new VoiceUploader();
-    private final VoicePlaybackController voiceController = new VoicePlaybackController(this);
+    private VoicePlaybackController voiceController;
     private final Handler voiceHandler = new Handler(Looper.getMainLooper());
     private final ActivityResultLauncher<String> requestRecordAudio =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -224,7 +223,7 @@ public class ChatActivity extends BaseActivity {
     TextView pinnedBar;
     RecyclerView recyclerView;
     ProgressBar loadingProgress;
-    ImageView imageView;
+    AvatarView imageView;
     LinearLayoutManager layoutManager;
     ListenerRegistration messagesListener;
     ListenerRegistration typingListener;
@@ -258,6 +257,7 @@ public class ChatActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        voiceController = new VoicePlaybackController(this);
 
         groupInfoLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -318,12 +318,13 @@ public class ChatActivity extends BaseActivity {
             otherUsername.setText(name == null || name.isEmpty()
                     ? getString(R.string.group_default_name) : name);
             otherLastSeenText.setVisibility(View.GONE);
-            GroupPhotoResolver.load(imageView, null);
+            imageView.setGroup(groupId, name, null);
             groupRepository = new GroupRepository();
             setupChatRecyclerView();
             initGroupChat(currentUserId);
         } else {
             otherUsername.setText(otherUser.getUsername());
+            imageView.setUser(otherUser.getUserId(), otherUser.getUsername());
             chatroomRepository = new ChatroomRepository();
             messageRepository = new MessageRepository();
             fetchOtherUserStatus();
@@ -501,7 +502,7 @@ public class ChatActivity extends BaseActivity {
                     otherLastSeenText.setText(getString(
                             R.string.group_members_count, group.getMembers().size()));
                     otherLastSeenText.setVisibility(View.VISIBLE);
-                    GroupPhotoResolver.load(imageView, group.getPhotoUrl());
+                    imageView.setGroup(groupId, name, group.getPhotoUrl());
 
                     boolean restricted = group.isAdminsOnly() && !amIAdmin;
                     messageInput.setEnabled(!restricted);

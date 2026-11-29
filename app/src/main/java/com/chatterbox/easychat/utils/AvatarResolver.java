@@ -17,7 +17,14 @@ public final class AvatarResolver {
 
     static final String DEFAULT_AVATAR_PATH = "profilePics/default_profile_pic.png";
 
+    public interface Callback {
+        void onUrl(String url);
+
+        void onUnavailable();
+    }
+
     private static final Map<String, String> CACHE = new HashMap<>();
+    private static final String UNAVAILABLE = "";
 
     private AvatarResolver() {
     }
@@ -26,19 +33,48 @@ public final class AvatarResolver {
         if (target == null) {
             return;
         }
+        resolve(uid, new Callback() {
+            @Override
+            public void onUrl(String url) {
+                show(target, url, placeholderRes);
+            }
+
+            @Override
+            public void onUnavailable() {
+                target.setImageResource(placeholderRes);
+            }
+        });
+    }
+
+    /** Resolves a real avatar without choosing a placeholder; the caller owns the fallback UI. */
+    public static void resolve(String uid, Callback callback) {
+        if (callback == null) {
+            return;
+        }
         String path = avatarPath(uid);
+        if (DEFAULT_AVATAR_PATH.equals(path)) {
+            callback.onUnavailable();
+            return;
+        }
         String cached = CACHE.get(path);
         if (cached != null) {
-            show(target, cached, placeholderRes);
+            if (UNAVAILABLE.equals(cached)) {
+                callback.onUnavailable();
+            } else {
+                callback.onUrl(cached);
+            }
             return;
         }
         FirebaseStorage.getInstance().getReference(path).getDownloadUrl()
-                .addOnSuccessListener((Uri uri) -> {
+                .addOnSuccessListener(uri -> {
                     String url = uri.toString();
                     CACHE.put(path, url);
-                    show(target, url, placeholderRes);
+                    callback.onUrl(url);
                 })
-                .addOnFailureListener(error -> target.setImageResource(placeholderRes));
+                .addOnFailureListener(error -> {
+                    CACHE.put(path, UNAVAILABLE);
+                    callback.onUnavailable();
+                });
     }
 
     public static void clear(String uid) {

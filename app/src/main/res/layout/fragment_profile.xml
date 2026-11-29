@@ -33,16 +33,10 @@
                 android:layout_width="@dimen/profile_avatar_size"
                 android:layout_height="@dimen/profile_avatar_size">
 
-                <com.google.android.material.imageview.ShapeableImageView
+                <com.chatterbox.easychat.ui.AvatarView
                     android:id="@+id/profile_image_view"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/circular_bg"
-                    android:backgroundTint="?attr/colorSurfaceContainerHigh"
-                    android:contentDescription="@string/profile_pic_description"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/ic_person_placeholder"
-                    app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
+                    android:layout_height="match_parent" />
 
                 <FrameLayout
                     android:id="@+id/avatar_edit_badge"

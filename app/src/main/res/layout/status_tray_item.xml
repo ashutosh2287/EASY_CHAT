@@ -17,15 +17,11 @@
         android:layout_height="@dimen/status_ring_size"
         android:background="@drawable/status_ring_unseen">
 
-        <com.google.android.material.imageview.ShapeableImageView
+        <com.chatterbox.easychat.ui.AvatarView
             android:id="@+id/status_avatar"
             android:layout_width="@dimen/status_thumb_size"
             android:layout_height="@dimen/status_thumb_size"
-            android:layout_gravity="center"
-            android:contentDescription="@string/status"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_person_placeholder"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
+            android:layout_gravity="center" />
 
         <ImageView
             android:id="@+id/status_add_badge"

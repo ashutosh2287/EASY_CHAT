@@ -15,7 +15,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -36,11 +35,11 @@ import com.chatterbox.easychat.repository.BlockedUsersRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.ReportRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.ChatImageCompressor;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
 import com.chatterbox.easychat.utils.GroupPhotoPaths;
-import com.chatterbox.easychat.utils.GroupPhotoResolver;
 import com.chatterbox.easychat.utils.GroupPhotoUploader;
 import com.chatterbox.easychat.utils.MuteDurations;
 import com.chatterbox.easychat.utils.SafetyDialogs;
@@ -81,7 +80,7 @@ public class GroupInfoActivity extends BaseActivity {
     private TextView nameText;
     private TextView memberCountText;
     private TextView descriptionText;
-    private ImageView groupIcon;
+    private AvatarView groupIcon;
     private MaterialButton changePhotoButton;
     private MaterialButton removePhotoButton;
     private MaterialButton editDescriptionButton;
@@ -113,6 +112,7 @@ public class GroupInfoActivity extends BaseActivity {
         memberCountText = findViewById(R.id.group_member_count_text);
         descriptionText = findViewById(R.id.group_description_text);
         groupIcon = findViewById(R.id.group_icon);
+        groupIcon.setGroup(null, null, null);
         changePhotoButton = findViewById(R.id.change_photo_button);
         removePhotoButton = findViewById(R.id.remove_photo_button);
         editDescriptionButton = findViewById(R.id.edit_description_button);
@@ -208,11 +208,12 @@ public class GroupInfoActivity extends BaseActivity {
                         return;
                     }
                     group = next;
-                    nameText.setText(group.getName() == null
-                            ? getString(R.string.group_default_name) : group.getName());
+                    String groupName = group.getName() == null
+                            ? getString(R.string.group_default_name) : group.getName();
+                    nameText.setText(groupName);
                     memberCountText.setText(getString(
                             R.string.group_members_count, group.getMembers().size()));
-                    GroupPhotoResolver.load(groupIcon, group.getPhotoUrl());
+                    groupIcon.setGroup(groupId, groupName, group.getPhotoUrl());
 
                     String description = group.getDescription();
                     descriptionText.setText(description == null || description.trim().isEmpty()

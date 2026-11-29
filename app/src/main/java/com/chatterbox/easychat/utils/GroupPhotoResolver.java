@@ -16,25 +16,45 @@ public final class GroupPhotoResolver {
             return;
         }
         showPlaceholder(target);
-        if (photo == null || photo.trim().isEmpty()) {
-            return;
-        }
-        if (GroupPhotoPaths.isDirectUrl(photo)) {
-            show(target, photo);
-            return;
-        }
-        if (!GroupPhotoPaths.isPath(photo)) {
-            return;
-        }
-        ChatImageUrlResolver.resolve(photo, new ChatImageUrlResolver.Callback() {
+        resolve(photo, new AvatarResolver.Callback() {
             @Override
             public void onUrl(String url) {
                 show(target, url);
             }
 
             @Override
-            public void onError(Exception error) {
+            public void onUnavailable() {
                 showPlaceholder(target);
+            }
+        });
+    }
+
+    /** Resolves a real group photo without choosing a placeholder; the caller owns the fallback UI. */
+    public static void resolve(String photo, AvatarResolver.Callback callback) {
+        if (callback == null) {
+            return;
+        }
+        if (photo == null || photo.trim().isEmpty()) {
+            callback.onUnavailable();
+            return;
+        }
+        if (GroupPhotoPaths.isDirectUrl(photo)) {
+            callback.onUrl(photo);
+            return;
+        }
+        if (!GroupPhotoPaths.isPath(photo)) {
+            callback.onUnavailable();
+            return;
+        }
+        ChatImageUrlResolver.resolve(photo, new ChatImageUrlResolver.Callback() {
+            @Override
+            public void onUrl(String url) {
+                callback.onUrl(url);
+            }
+
+            @Override
+            public void onError(Exception error) {
+                callback.onUnavailable();
             }
         });
     }

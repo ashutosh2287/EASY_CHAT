@@ -101,6 +101,24 @@
     <color name="colorOutlineVariant">#49495E</color>
     <color name="colorOnSurfaceVariant">#B4B4C8</color>
 
+    <!-- Neutral avatar tones: independent of the selected accent. -->
+    <color name="avatar_tone_1">#37414F</color>
+    <color name="avatar_tone_on_1">#E8EDF3</color>
+    <color name="avatar_tone_2">#464034</color>
+    <color name="avatar_tone_on_2">#F3EDE3</color>
+    <color name="avatar_tone_3">#31443A</color>
+    <color name="avatar_tone_on_3">#E3F0E7</color>
+    <color name="avatar_tone_4">#443542</color>
+    <color name="avatar_tone_on_4">#F3E7F0</color>
+    <color name="avatar_tone_5">#304047</color>
+    <color name="avatar_tone_on_5">#E1EEF2</color>
+    <color name="avatar_tone_6">#47402F</color>
+    <color name="avatar_tone_on_6">#F3EDDF</color>
+    <color name="avatar_tone_7">#383A4D</color>
+    <color name="avatar_tone_on_7">#E9EAF5</color>
+    <color name="avatar_tone_8">#3A3A3A</color>
+    <color name="avatar_tone_on_8">#EEEEEE</color>
+
     <!-- Error -->
     <color name="colorError">#F2B8B5</color>
     <color name="colorOnError">#410002</color>

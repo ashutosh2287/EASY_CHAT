@@ -5,13 +5,12 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
@@ -105,7 +104,7 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
         final String name = displayName;
         holder.nameText.setText(name);
 
-        AvatarResolver.load(holder.profilePic, memberId, R.drawable.default_profile_pic);
+        holder.profilePic.setUser(memberId, user == null ? name : user.getUsername());
 
         boolean admin = group != null && group.isAdmin(memberId);
         holder.adminLabel.setVisibility(admin ? View.VISIBLE : View.GONE);
@@ -146,7 +145,7 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
     }
 
     static class MemberViewHolder extends RecyclerView.ViewHolder {
-        final ImageView profilePic;
+        final AvatarView profilePic;
         final TextView nameText;
         final TextView adminLabel;
         final ImageButton roleButton;

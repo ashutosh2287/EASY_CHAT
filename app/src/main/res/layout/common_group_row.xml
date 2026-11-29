@@ -10,16 +10,10 @@
     android:orientation="horizontal"
     android:paddingHorizontal="@dimen/spacing_1">
 
-    <com.google.android.material.imageview.ShapeableImageView
+    <com.chatterbox.easychat.ui.AvatarView
         android:id="@+id/group_avatar"
         android:layout_width="@dimen/avatar_size_medium"
-        android:layout_height="@dimen/avatar_size_medium"
-        android:background="@drawable/circular_bg"
-        android:backgroundTint="?attr/colorSecondaryContainer"
-        android:contentDescription="@string/group_info"
-        android:scaleType="center"
-        android:src="@drawable/ic_group"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
+        android:layout_height="@dimen/avatar_size_medium" />
 
     <LinearLayout
         android:layout_width="0dp"

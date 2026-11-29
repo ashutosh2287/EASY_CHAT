@@ -33,7 +33,7 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/notification_icon" />
+            android:resource="@drawable/ic_notification_small" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/my_primary" />
@@ -74,8 +74,12 @@
             android:name=".LoginPhoneNumberActivity"
             android:exported="false" />
         <activity
+            android:name=".OnboardingActivity"
+            android:exported="false" />
+        <activity
             android:name=".SplashActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.EasyChat.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

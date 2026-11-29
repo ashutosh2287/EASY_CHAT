@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
-    android:minHeight="64dp"
+    android:minHeight="@dimen/profile_row_height"
     android:orientation="horizontal">
 
     <include
@@ -32,7 +32,7 @@
         android:layout_marginEnd="@dimen/spacing_2"
         android:text="@string/group_admin"
         android:textAppearance="?attr/textAppearanceLabelMedium"
-        android:textColor="?attr/colorPrimary"
+        android:textColor="?attr/colorOnSurfaceVariant"
         android:visibility="gone" />
 
     <ImageButton
@@ -41,7 +41,7 @@
         android:layout_height="40dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/group_make_admin"
-        android:padding="10dp"
+        android:padding="@dimen/spacing_2"
         android:src="@drawable/ic_person"
         android:visibility="gone"
         app:tint="?attr/colorOnSurfaceVariant" />
@@ -52,7 +52,7 @@
         android:layout_height="40dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/member_actions"
-        android:padding="10dp"
+        android:padding="@dimen/spacing_2"
         android:src="@drawable/ic_info"
         app:tint="?attr/colorOnSurfaceVariant" />
 
@@ -62,7 +62,7 @@
         android:layout_height="40dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/group_remove_member"
-        android:padding="10dp"
+        android:padding="@dimen/spacing_2"
         android:src="@drawable/ic_close"
         android:visibility="gone"
         app:tint="?attr/colorOnSurfaceVariant" />

@@ -116,12 +116,36 @@
             android:drawablePadding="@dimen/spacing_3"
             android:drawableTint="?attr/colorOnSurfaceVariant"
             android:focusable="true"
-            android:minHeight="48dp"
+            android:minHeight="@dimen/profile_row_height"
             android:paddingStart="@dimen/spacing_4"
             android:paddingEnd="@dimen/spacing_4"
             android:text="@string/archived"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/loading_placeholder"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <include
+                layout="@layout/loading_chat_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <include
+                layout="@layout/loading_chat_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <include
+                layout="@layout/loading_chat_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/recycler_view"
@@ -155,7 +179,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="24dp"
+            app:cardCornerRadius="16dp"
             app:cardElevation="0dp"
             app:strokeColor="?attr/colorOutlineVariant"
             app:strokeWidth="1dp">

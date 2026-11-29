@@ -41,7 +41,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardBackgroundColor="?attr/colorSurfaceContainer"
-                app:cardCornerRadius="20dp"
+                app:cardCornerRadius="16dp"
                 app:cardElevation="0dp">
 
                 <LinearLayout
@@ -51,16 +51,10 @@
                     android:orientation="vertical"
                     android:padding="@dimen/spacing_4">
 
-                    <com.google.android.material.imageview.ShapeableImageView
+                    <com.chatterbox.easychat.ui.AvatarView
                         android:id="@+id/contact_avatar"
                         android:layout_width="@dimen/avatar_size_xlarge"
-                        android:layout_height="@dimen/avatar_size_xlarge"
-                        android:background="@drawable/circular_bg"
-                        android:backgroundTint="?attr/colorSecondaryContainer"
-                        android:contentDescription="@string/profile_pic_description"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_person_placeholder"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
+                        android:layout_height="@dimen/avatar_size_xlarge" />
 
                     <TextView
                         android:id="@+id/contact_name_text"

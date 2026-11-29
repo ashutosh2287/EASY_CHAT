@@ -12,7 +12,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -20,7 +19,7 @@ import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 
-import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.model.StatusItem;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.StatusRepository;
@@ -48,7 +47,7 @@ public class StatusViewerActivity extends BaseActivity {
 
     private FrameLayout root;
     private LinearLayout progressRow;
-    private ImageView avatar;
+    private AvatarView avatar;
     private TextView nameText;
     private TextView timeText;
     private TextView statusText;
@@ -182,7 +181,7 @@ public class StatusViewerActivity extends BaseActivity {
         int requested = getIntent().getIntExtra(EXTRA_START_INDEX, 0);
         currentIndex = Math.max(0, Math.min(requested, statuses.size() - 1));
         buildProgress(statuses.size());
-        AvatarResolver.load(avatar, ownerId, R.drawable.ic_person_placeholder);
+        avatar.setUser(ownerId, ownerName);
         nameText.setText(ownerName == null ? getString(R.string.status) : ownerName);
         showStatus();
     }

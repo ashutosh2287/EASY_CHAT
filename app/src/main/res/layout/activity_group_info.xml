@@ -36,16 +36,11 @@
             android:orientation="vertical"
             android:padding="@dimen/spacing_4">
 
-            <ImageView
+            <com.chatterbox.easychat.ui.AvatarView
                 android:id="@+id/group_icon"
                 android:layout_width="@dimen/avatar_size_xlarge"
                 android:layout_height="@dimen/avatar_size_xlarge"
-                android:layout_gravity="center_horizontal"
-                android:background="@drawable/circular_bg"
-                android:backgroundTint="?attr/colorSecondaryContainer"
-                android:contentDescription="@string/group_photo_description"
-                android:scaleType="center"
-                android:src="@drawable/ic_group" />
+                android:layout_gravity="center_horizontal" />
 
             <LinearLayout
                 android:layout_width="match_parent"

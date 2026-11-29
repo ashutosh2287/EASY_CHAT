@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.R;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.google.firebase.Timestamp;
 import com.chatterbox.easychat.model.ChatListEntry;
 import com.chatterbox.easychat.model.ChatroomModel;
@@ -20,8 +21,6 @@ import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
-import com.chatterbox.easychat.utils.AvatarResolver;
-import com.chatterbox.easychat.utils.GroupPhotoResolver;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
 import com.chatterbox.easychat.utils.UnreadCounts;
 
@@ -107,6 +106,11 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         return entries.size();
     }
 
+    /** Used by swipe gestures to resolve the row's entry without changing list state. */
+    public ChatListEntry entryAt(int position) {
+        return position >= 0 && position < entries.size() ? entries.get(position) : null;
+    }
+
     private void bindGroup(ChatViewHolder holder, ChatListEntry entry) {
         GroupModel group = entry.getGroup();
         holder.usernameText.setText(group.getName() == null
@@ -118,8 +122,8 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         applyUnreadStyle(holder, entry.getUnreadCount());
         applyPrefsBadges(holder, entry);
 
-        holder.profilePic.setColorFilter(null);
-        GroupPhotoResolver.load(holder.profilePic, group.getPhotoUrl());
+        holder.profilePic.setGroup(group.getGroupId(), holder.usernameText.getText().toString(),
+                group.getPhotoUrl());
 
         holder.itemView.setOnClickListener(v -> {
             if (groupClickListener != null) {
@@ -240,8 +244,7 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         applyUnreadStyle(holder, entry.getUnreadCount());
         applyPrefsBadges(holder, entry);
 
-        holder.profilePic.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        AvatarResolver.load(holder.profilePic, otherUserId, R.drawable.ic_person_placeholder);
+        holder.profilePic.setUser(otherUserId, otherUserName);
 
         holder.itemView.setOnClickListener(v -> {
             if (chatroomClickListener != null) {
@@ -289,7 +292,7 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         final TextView lastMessageTime;
         final TextView lastSeenText;
         final TextView unreadBadge;
-        final ImageView profilePic;
+        final AvatarView profilePic;
         final ImageView pinIcon;
         final ImageView muteIcon;
         final ImageView voiceIcon;

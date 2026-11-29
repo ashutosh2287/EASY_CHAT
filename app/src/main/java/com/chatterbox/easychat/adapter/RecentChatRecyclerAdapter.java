@@ -5,13 +5,11 @@ import android.content.Intent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.bumptech.glide.Glide;
 import com.chatterbox.easychat.ChatActivity;
 import com.google.firebase.Timestamp;
 import com.chatterbox.easychat.ProfilePicViewActivity;
@@ -22,7 +20,7 @@ import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
-import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.FirebaseUtil;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
 import com.chatterbox.easychat.utils.UnreadCounts;
@@ -119,7 +117,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
                 : model.getLastMessage());
         holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
 
-        AvatarResolver.load(holder.profilePic, otherUserId, R.drawable.ic_person_placeholder);
+        holder.profilePic.setUser(otherUserId, otherUserName);
 
         UserModel otherUserModel = new UserModel();
         otherUserModel.setUserId(otherUserId);
@@ -153,7 +151,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
                             : model.getLastMessage());
                     holder.lastMessageTime.setText(TimeFormatUtils.formatRecentTime(model.getLastMessageTimestamp()));
 
-                    AvatarResolver.load(holder.profilePic, otherUserId, R.drawable.default_profile_pic);
+                    holder.profilePic.setUser(otherUserId, otherUserModel.getUsername());
                     setClickListeners(holder, otherUserModel, otherUserModel.getProfilePic(), chatroomId);
                 });
     }
@@ -206,7 +204,7 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
         TextView lastMessageTime;
         TextView lastSeenText;
         TextView unreadBadge;
-        ImageView profilePic;
+        AvatarView profilePic;
 
         public ChatroomModelViewHolder(@NonNull View itemView) {
             super(itemView);

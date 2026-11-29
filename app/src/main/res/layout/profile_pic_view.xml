@@ -1,18 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<com.chatterbox.easychat.ui.AvatarView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/profile_pic_image_view"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <com.google.android.material.imageview.ShapeableImageView
-        android:id="@+id/profile_pic_image_view"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/circular_bg"
-        android:backgroundTint="?attr/colorSurfaceContainerHigh"
-        android:contentDescription="@string/profile_pic_description"
-        android:scaleType="centerCrop"
-        android:src="@drawable/ic_person_placeholder"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.EasyChat.Circular" />
-
-</FrameLayout>
+    android:layout_height="match_parent" />

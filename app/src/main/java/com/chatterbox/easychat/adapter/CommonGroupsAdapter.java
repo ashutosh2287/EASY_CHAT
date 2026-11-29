@@ -3,7 +3,6 @@ package com.chatterbox.easychat.adapter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -11,7 +10,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.GroupModel;
-import com.chatterbox.easychat.utils.GroupPhotoResolver;
+import com.chatterbox.easychat.ui.AvatarView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +53,7 @@ public class CommonGroupsAdapter extends RecyclerView.Adapter<CommonGroupsAdapte
         holder.members.setText(holder.itemView.getContext().getString(
                 R.string.group_members_count, members == null ? 0 : members.size()));
 
-        GroupPhotoResolver.load(holder.avatar, group.getPhotoUrl());
+        holder.avatar.setGroup(group.getGroupId(), group.getName(), group.getPhotoUrl());
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {
                 listener.onGroupClick(group);
@@ -68,7 +67,7 @@ public class CommonGroupsAdapter extends RecyclerView.Adapter<CommonGroupsAdapte
     }
 
     static class ViewHolder extends RecyclerView.ViewHolder {
-        final ImageView avatar;
+        final AvatarView avatar;
         final TextView name;
         final TextView members;
 
