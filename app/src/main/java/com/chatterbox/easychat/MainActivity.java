@@ -49,8 +49,8 @@ public class MainActivity extends BaseActivity {
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
-        // Edge-to-edge: pad the activity root for system bars and gesture navigation.
-        // The navigation bar then sits above that inset instead of being clipped.
+        // Edge-to-edge: the root owns all system-bar and gesture padding so the
+        // 64dp bar sits above the gesture area without changing its content height.
         ViewCompat.setOnApplyWindowInsetsListener(
                 findViewById(R.id.main_root),
                 (v, insets) -> {
@@ -58,9 +58,9 @@ public class MainActivity extends BaseActivity {
                     Insets gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures());
 
                     v.setPadding(
-                            0,
+                            Math.max(bars.left, gestures.left),
                             bars.top,
-                            0,
+                            Math.max(bars.right, gestures.right),
                             Math.max(bars.bottom, gestures.bottom)
                     );
 
@@ -84,6 +84,9 @@ public class MainActivity extends BaseActivity {
         userRepository = new UserRepository();
 
         bottomNavigationView = findViewById(R.id.bottom_navigation);
+        // Material adds system-bar padding to BottomNavigationView itself. The root
+        // already does that; leave the bar's own 64dp content height intact.
+        ViewCompat.setOnApplyWindowInsetsListener(bottomNavigationView, (v, insets) -> insets);
 
         bottomNavigationView.setOnItemSelectedListener(new NavigationBarView.OnItemSelectedListener() {
             @Override

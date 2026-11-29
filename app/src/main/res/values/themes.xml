@@ -190,7 +190,7 @@
     <style name="Widget.EasyChat.BottomNavigation.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:width">@dimen/bottom_nav_active_indicator_width</item>
         <item name="android:height">@dimen/bottom_nav_active_indicator_height</item>
-        <item name="color">?attr/colorSecondaryContainer</item>
+        <item name="android:color">?attr/colorSecondaryContainer</item>
         <item name="shapeAppearance">@style/ShapeAppearance.EasyChat.NavIndicator</item>
     </style>
 

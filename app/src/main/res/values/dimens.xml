@@ -46,9 +46,10 @@
     <!-- The content frame already reserves the bar height; this is the FAB gap inside it. -->
     <dimen name="fab_margin_with_bottom_nav">16dp</dimen>
     <dimen name="bottom_nav_height">64dp</dimen>
-    <!-- Slightly larger than the generic medium icon; keeps Chat/Profile legible. -->
-    <dimen name="bottom_nav_icon_size">26dp</dimen>
-    <dimen name="bottom_nav_icon_padding">2dp</dimen>
+    <dimen name="bottom_nav_icon_size">24dp</dimen>
+    <!-- 64dp bar: 32dp indicator + ~16dp label + 8dp breathing room above/below. -->
+    <dimen name="bottom_nav_item_padding_top">8dp</dimen>
+    <dimen name="bottom_nav_item_padding_bottom">0dp</dimen>
     <dimen name="bottom_nav_active_indicator_width">56dp</dimen>
     <dimen name="bottom_nav_active_indicator_height">32dp</dimen>
 
