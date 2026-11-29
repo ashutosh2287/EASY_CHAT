@@ -4,7 +4,7 @@
   "description": "FCM send functions for EasyChat",
   "main": "index.js",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "scripts": {
     "test": "node --test test/notificationLogic.test.js test/deleteAccountLogic.test.js test/avatarAccessLogic.test.js"
