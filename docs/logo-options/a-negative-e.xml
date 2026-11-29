@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer bubble plus a blocky lowercase "e" knocked out with evenOdd. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M30,12 H78 A18,18 0 0 1 96,30 V62 A18,18 0 0 1 78,80 H52 L28,96 L34,80 H30 A18,18 0 0 1 12,62 V30 A18,18 0 0 1 30,12 Z M74,32 H44 A10,10 0 0 0 34,42 V68 A10,10 0 0 0 44,78 H74 V66 H50 V60 H74 V50 H50 V44 H74 Z" />
+</vector>
