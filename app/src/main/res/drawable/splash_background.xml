@@ -3,7 +3,7 @@
     <item android:drawable="@color/colorBackground" />
     <item
         android:width="160dp"
-        android:drawable="@drawable/splash_shield"
+        android:drawable="@drawable/splash_brand"
         android:gravity="center"
         android:height="160dp" />
 </layer-list>

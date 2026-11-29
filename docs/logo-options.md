@@ -1,11 +1,11 @@
 # Logo options
 
-Three chat-first alternatives to the current shield mark. All three are VectorDrawables, use a single visible color (white) plus true transparency, and contain no shield, lock or keyhole. They are docs-only in this stage: no launcher icon, splash, onboarding, notification or screen was changed.
+Three chat-first alternatives were considered. All are VectorDrawables, use a single visible color (white) plus true transparency, and contain no shield, lock or keyhole. **Option B was selected and applied in Stage 6** to the launcher, splash, notification icon, and login hero.
 
 | Option | File | Idea |
 |---|---|---|
 | A | `a-negative-e.xml` | Rounded speech bubble with a blocky lowercase **e** knocked out of the fill using `evenOdd`. Reads as “EasyChat chat bubble” first; privacy stays in the copy. |
-| B | `b-overlapping-bubbles.xml` | Two overlapping bubbles: rear bubble outlined, front bubble filled. Conversation is the only idea; overlap gives depth without a security symbol. |
+| B | `b-overlapping-bubbles.xml` | **Selected.** Two overlapping bubbles: rear bubble outlined, front bubble filled. Conversation is the only idea; overlap gives depth without a security symbol. |
 | C | `c-tail-dot.xml` | Single speech bubble whose tail tapers into a small dot. The most compact mark and the simplest silhouette at 24dp. |
 
 ## Why they are safe to tint
@@ -23,4 +23,4 @@ Three chat-first alternatives to the current shield mark. All three are VectorDr
 4. For the notification-glyph and 24dp checks, open a scratch layout in the Layout Editor, drop in an `ImageView` with `app:srcCompat="@drawable/logo_preview"`, set it to `24dp x 24dp`, and place it on a colored toolbar or card.
 5. Delete the temporary `logo_preview.xml` when done. The committed assets stay only in `docs/logo-options/`.
 
-Pick A, B or C and I will apply it everywhere in Stage 6.
+Option B is the source of truth in `docs/logo-options/b-overlapping-bubbles.xml`; runtime usage is documented in `docs/brand-assets.md`.

@@ -311,7 +311,7 @@
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
-    <!-- API 26-30: centered shield drawn by the window background. -->
+    <!-- API 26-30: centered brand mark drawn by the window background. -->
     <style name="Theme.EasyChat.Splash" parent="Theme.EasyChat">
         <item name="android:windowBackground">@drawable/splash_background</item>
     </style>

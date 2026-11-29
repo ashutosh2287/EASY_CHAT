@@ -3,9 +3,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Shield and bubble stay inside the 66dp adaptive-icon safe zone. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M54,24 L78,33 V53 C78,69 68,80 54,85 C40,80 30,69 30,53 V33 Z M44,46 C44,43.8 45.8,42 48,42 H60 C62.2,42 64,43.8 64,46 V56 C64,58.2 62.2,60 60,60 H52 L46,65 V60 H48 C45.8,60 44,58.2 44,56 Z" />
+    <!-- Scaled into the 66dp adaptive-icon safe zone. -->
+    <group
+        android:name="brand"
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M30,14 H68 A16,16 0 0 1 84,30 V56 A16,16 0 0 1 68,72 H46 L26,88 L32,72 H30 A16,16 0 0 1 14,56 V30 A16,16 0 0 1 30,14 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M58,30 H84 A16,16 0 0 1 100,46 V68 A16,16 0 0 1 84,84 H60 L42,98 L48,84 H58 A16,16 0 0 1 42,68 V46 A16,16 0 0 1 58,30 Z" />
+    </group>
 </vector>

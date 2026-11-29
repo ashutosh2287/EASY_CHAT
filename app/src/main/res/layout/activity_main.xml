@@ -20,7 +20,6 @@
             android:layout_height="?attr/actionBarSize"
             android:background="?attr/colorSurface"
             app:itemIconTint="?attr/colorControlNormal"
-            app:title="@string/app_name"
             app:titleTextColor="?attr/colorOnSurface" />
 
     </com.google.android.material.appbar.AppBarLayout>

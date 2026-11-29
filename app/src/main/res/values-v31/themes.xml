@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:targetApi="31">
-    <!-- Android 12+ platform splash: no extra library, 200 ms shield reveal. -->
+    <!-- Android 12+ platform splash: no extra library, 200 ms brand reveal. -->
     <style name="Theme.EasyChat.Splash" parent="Theme.EasyChat">
         <item name="android:windowSplashScreenBackground">@color/colorBackground</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_animated_icon</item>
