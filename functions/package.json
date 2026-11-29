@@ -10,7 +10,7 @@
     "test": "node --test test/notificationLogic.test.js test/deleteAccountLogic.test.js test/avatarAccessLogic.test.js"
   },
   "dependencies": {
-    "firebase-admin": "^13.0.0",
-    "firebase-functions": "^6.0.0"
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
   }
 }
