@@ -20,15 +20,14 @@
             android:layout_height="?attr/actionBarSize"
             android:background="?attr/colorSurface"
             app:itemIconTint="?attr/colorControlNormal"
-            app:menu="@menu/main_toolbar_menu"
             app:title="@string/app_name"
             app:titleTextColor="?attr/colorOnSurface" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
-    <!-- Content ends above the navigation bar; fragments own their internal padding. -->
-    <FrameLayout
-        android:id="@+id/main_frame_layout"
+    <!-- Content ends above the navigation bar; fragment state is kept by the pager. -->
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/main_view_pager"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"

@@ -11,6 +11,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -20,25 +21,28 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
-import androidx.fragment.app.FragmentTransaction;
+import androidx.fragment.app.FragmentActivity;
+import androidx.viewpager2.adapter.FragmentStateAdapter;
+import androidx.viewpager2.widget.ViewPager2;
 
 import com.chatterbox.easychat.repository.UserRepository;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.firebase.messaging.FirebaseMessaging;
 
-import java.util.Objects;
-
 public class MainActivity extends BaseActivity {
+
+    private static final int CHATS_PAGE = 0;
+    private static final int PROFILE_PAGE = 1;
 
     BottomNavigationView bottomNavigationView;
     Toolbar toolbar;
+    ViewPager2 viewPager;
 
-    ChatFragment chatFragment;
-    ProfileFragment profileFragment;
     UserRepository userRepository;
 
     private ActivityResultLauncher<String> notificationPermissionLauncher;
+    private OnBackPressedCallback backToChatsCallback;
 
     private static final String PREFS_NAME = "easychat_prefs";
     private static final String NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested";
@@ -79,8 +83,6 @@ public class MainActivity extends BaseActivity {
                     }
                 });
 
-        chatFragment = new ChatFragment();
-        profileFragment = new ProfileFragment();
         userRepository = new UserRepository();
 
         bottomNavigationView = findViewById(R.id.bottom_navigation);
@@ -88,22 +90,30 @@ public class MainActivity extends BaseActivity {
         // already does that; leave the bar's own 64dp content height intact.
         ViewCompat.setOnApplyWindowInsetsListener(bottomNavigationView, (v, insets) -> insets);
 
+        viewPager = findViewById(R.id.main_view_pager);
+        viewPager.setAdapter(new MainPagerAdapter(this));
+        viewPager.setCurrentItem(CHATS_PAGE, false);
+        backToChatsCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                viewPager.setCurrentItem(CHATS_PAGE, true);
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backToChatsCallback);
+        viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                bottomNavigationView.setSelectedItemId(navItemForPage(position));
+                toolbar.setTitle(position == PROFILE_PAGE ? R.string.profile : R.string.chats);
+                backToChatsCallback.setEnabled(position == PROFILE_PAGE);
+                invalidateOptionsMenu();
+            }
+        });
+
         bottomNavigationView.setOnItemSelectedListener(new NavigationBarView.OnItemSelectedListener() {
             @Override
             public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-                Fragment selectedFragment = null;
-                if (item.getItemId() == R.id.menu_chat) {
-                    selectedFragment = chatFragment;
-                } else if (item.getItemId() == R.id.menu_profile) {
-                    selectedFragment = profileFragment;
-                }
-
-                if (selectedFragment != null) {
-                    FragmentTransaction transaction = getSupportFragmentManager().beginTransaction();
-                    transaction.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out);
-                    transaction.replace(R.id.main_frame_layout, selectedFragment);
-                    transaction.commit();
-                }
+                viewPager.setCurrentItem(pageForNavItem(item.getItemId()), true);
                 return true;
             }
         });
@@ -134,7 +144,10 @@ public class MainActivity extends BaseActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.main_toolbar_menu, menu);
+        menu.clear();
+        if (viewPager == null || viewPager.getCurrentItem() == CHATS_PAGE) {
+            getMenuInflater().inflate(R.menu.main_toolbar_menu, menu);
+        }
         return true;
     }
 
@@ -191,5 +204,31 @@ public class MainActivity extends BaseActivity {
         }
         // If the user denied and chose "Don't ask again", the Settings screen
         // provides an explicit entry point; we do not hijack the app to open it.
+    }
+
+    static int pageForNavItem(int itemId) {
+        return itemId == R.id.menu_profile ? PROFILE_PAGE : CHATS_PAGE;
+    }
+
+    static int navItemForPage(int page) {
+        return page == PROFILE_PAGE ? R.id.menu_profile : R.id.menu_chat;
+    }
+
+    private static class MainPagerAdapter extends FragmentStateAdapter {
+
+        MainPagerAdapter(FragmentActivity activity) {
+            super(activity);
+        }
+
+        @NonNull
+        @Override
+        public Fragment createFragment(int position) {
+            return position == PROFILE_PAGE ? new ProfileFragment() : new ChatFragment();
+        }
+
+        @Override
+        public int getItemCount() {
+            return 2;
+        }
     }
 }

@@ -1,13 +1,8 @@
 package com.chatterbox.easychat;
 
-import android.content.Context;
 import android.content.Intent;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.util.Log;
-import android.util.TypedValue;
-import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,11 +17,8 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
-import androidx.core.content.ContextCompat;
-import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -90,7 +82,6 @@ public class ChatFragment extends Fragment {
     ProgressBar loadingProgress;
     View loadingPlaceholder;
     AlphaAnimation loadingPulse;
-    ItemTouchHelper swipeHelper;
     ChatroomRepository chatroomRepository;
     GroupRepository groupRepository;
     ChatPrefsRepository chatPrefsRepository;
@@ -235,10 +226,6 @@ public class ChatFragment extends Fragment {
         adapter.setOnGroupClickListener(this::openGroup);
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setAdapter(adapter);
-        if (swipeHelper == null) {
-            swipeHelper = new ItemTouchHelper(new ChatSwipeCallback());
-            swipeHelper.attachToRecyclerView(recyclerView);
-        }
 
         stopChatListeners();
         chatroomsById.clear();
@@ -392,7 +379,6 @@ public class ChatFragment extends Fragment {
             return;
         }
         archivedRow.setText(archivedView ? R.string.back_to_chats : R.string.archived);
-        requireActivity().setTitle(archivedView ? R.string.archived : R.string.chats);
     }
 
     /** Groups have no stored counter: one capped count query per changed row. */
@@ -518,7 +504,7 @@ public class ChatFragment extends Fragment {
         labels.add(getString(pinned ? R.string.unpin_chat : R.string.pin_chat));
         actions.add(() -> togglePin(entry, !pinned));
         labels.add(getString(archived ? R.string.unarchive_chat : R.string.archive_chat));
-        actions.add(() -> chatPrefsRepository.setArchived(myUserId, entry.getId(), !archived));
+        actions.add(() -> setArchivedWithUndo(entry, !archived));
         labels.add(getString(muted ? R.string.unmute_chat : R.string.mute_chat));
         actions.add(() -> showMuteDialogForChat(entry, muted));
         labels.add(getString(unread ? R.string.mark_read : R.string.mark_unread));
@@ -811,115 +797,6 @@ public class ChatFragment extends Fragment {
                 .show();
     }
 
-    private class ChatSwipeCallback extends ItemTouchHelper.SimpleCallback {
-
-        private boolean hapticFired;
-
-        ChatSwipeCallback() {
-            super(0, ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT);
-        }
-
-        @Override
-        public boolean onMove(@NonNull RecyclerView recyclerView,
-                              @NonNull RecyclerView.ViewHolder viewHolder,
-                              @NonNull RecyclerView.ViewHolder target) {
-            return false;
-        }
-
-        @Override
-        public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
-            hapticFired = false;
-            int position = viewHolder.getBindingAdapterPosition();
-            ChatListEntry entry = adapter == null ? null : adapter.entryAt(position);
-            if (entry == null || myUserId == null) {
-                return;
-            }
-            if (direction == ItemTouchHelper.RIGHT) {
-                ChatPrefs pref = ChatNotificationPrefs.snapshot().get(entry.getId());
-                boolean pinned = pref != null && pref.isPinned();
-                if (!togglePin(entry, !pinned) && position != RecyclerView.NO_POSITION) {
-                    adapter.notifyItemChanged(position);
-                }
-            } else if (direction == ItemTouchHelper.LEFT) {
-                setArchivedWithUndo(entry, true);
-            }
-        }
-
-        @Override
-        public void clearView(@NonNull RecyclerView recyclerView,
-                              @NonNull RecyclerView.ViewHolder viewHolder) {
-            super.clearView(recyclerView, viewHolder);
-            hapticFired = false;
-        }
-
-        @Override
-        public float getSwipeThreshold(@NonNull RecyclerView.ViewHolder viewHolder) {
-            return 0.75f;
-        }
-
-        @Override
-        public float getSwipeEscapeVelocity(float defaultValue) {
-            // shortcut: distance-only commit prevents accidental diagonal scroll swipes,
-            // upgrade if fast flick gestures are wanted later.
-            return Float.MAX_VALUE;
-        }
-
-        @Override
-        public void onChildDraw(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView,
-                                @NonNull RecyclerView.ViewHolder viewHolder,
-                                float dX, float dY, int actionState,
-                                boolean isCurrentlyActive) {
-            super.onChildDraw(canvas, recyclerView, viewHolder, dX, dY, actionState,
-                    isCurrentlyActive);
-            Context context = getContext();
-            if (context == null || actionState != ItemTouchHelper.ACTION_STATE_SWIPE || dX == 0f) {
-                return;
-            }
-            View itemView = viewHolder.itemView;
-            boolean pin = dX > 0f;
-            int background = themeColor(context, pin
-                    ? com.google.android.material.R.attr.colorPrimaryContainer
-                    : com.google.android.material.R.attr.colorSecondaryContainer);
-            int foreground = themeColor(context, pin
-                    ? com.google.android.material.R.attr.colorOnPrimaryContainer
-                    : com.google.android.material.R.attr.colorOnSecondaryContainer);
-            float left = pin ? itemView.getLeft() : itemView.getRight() + dX;
-            float right = pin ? itemView.getLeft() + dX : itemView.getRight();
-            canvas.save();
-            canvas.clipRect(left, itemView.getTop(), right, itemView.getBottom());
-            canvas.drawColor(background);
-            canvas.restore();
-
-            int size = context.getResources().getDimensionPixelSize(R.dimen.icon_size_medium);
-            int padding = context.getResources().getDimensionPixelSize(R.dimen.spacing_4);
-            if (Math.abs(dX) >= size) {
-                Drawable icon = ContextCompat.getDrawable(context,
-                        pin ? R.drawable.ic_pin : R.drawable.ic_archive);
-                if (icon != null) {
-                    icon = DrawableCompat.wrap(icon).mutate();
-                    DrawableCompat.setTint(icon, foreground);
-                    int iconLeft = pin ? itemView.getLeft() + padding
-                            : itemView.getRight() - padding - size;
-                    int top = itemView.getTop() + (itemView.getHeight() - size) / 2;
-                    icon.setBounds(iconLeft, top, iconLeft + size, top + size);
-                    icon.draw(canvas);
-                }
-            }
-            if (isCurrentlyActive && !hapticFired
-                    && Math.abs(dX) >= itemView.getWidth() * getSwipeThreshold(viewHolder)) {
-                itemView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY,
-                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                hapticFired = true;
-            }
-        }
-
-        private int themeColor(Context context, int attribute) {
-            TypedValue value = new TypedValue();
-            context.getTheme().resolveAttribute(attribute, value, true);
-            return value.data;
-        }
-    }
-
     void showLoading() {
         if (loadingProgress != null) loadingProgress.setVisibility(View.VISIBLE);
         if (loadingPlaceholder != null && loadingPlaceholder.getVisibility() != View.VISIBLE) {
@@ -972,9 +849,6 @@ public class ChatFragment extends Fragment {
         stopChatListeners();
         ChatNotificationPrefs.stopObserving();
         if (loadingPlaceholder != null) loadingPlaceholder.clearAnimation();
-        if (isAdded()) {
-            requireActivity().setTitle(R.string.chats);
-        }
         adapter = null;
         super.onDestroyView();
     }

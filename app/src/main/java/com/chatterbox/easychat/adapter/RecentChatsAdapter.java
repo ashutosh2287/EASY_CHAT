@@ -106,11 +106,6 @@ public class RecentChatsAdapter extends RecyclerView.Adapter<RecentChatsAdapter.
         return entries.size();
     }
 
-    /** Used by swipe gestures to resolve the row's entry without changing list state. */
-    public ChatListEntry entryAt(int position) {
-        return position >= 0 && position < entries.size() ? entries.get(position) : null;
-    }
-
     private void bindGroup(ChatViewHolder holder, ChatListEntry entry) {
         GroupModel group = entry.getGroup();
         holder.usernameText.setText(group.getName() == null
