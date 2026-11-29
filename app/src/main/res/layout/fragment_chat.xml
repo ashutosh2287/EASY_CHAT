@@ -7,155 +7,168 @@
     android:background="?android:attr/colorBackground"
     tools:context=".ChatFragment">
 
-    <LinearLayout
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/chat_header"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <!-- Compact status tray; hidden until contacts and statuses are loaded. -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/status_recycler_view"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/status_tray_height"
-            android:clipToPadding="false"
-            android:paddingStart="@dimen/spacing_3"
-            android:paddingEnd="@dimen/spacing_3"
-            android:visibility="gone" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/chat_search_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/spacing_3"
-            android:layout_marginTop="@dimen/spacing_2"
-            android:layout_marginEnd="@dimen/spacing_3"
-            app:cardBackgroundColor="?attr/colorSurface"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            app:strokeColor="?attr/colorOutlineVariant"
-            app:strokeWidth="1dp">
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/chat_search_input_layout"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/search_chats_hint"
-                app:boxStrokeWidth="0dp"
-                app:boxStrokeWidthFocused="0dp"
-                app:endIconDrawable="@drawable/ic_search"
-                app:endIconMode="custom"
-                app:endIconTint="?attr/colorOnSurfaceVariant"
-                app:hintTextColor="?attr/colorOnSurfaceVariant"
-                app:startIconDrawable="@drawable/ic_search"
-                app:startIconTint="?attr/colorOnSurfaceVariant">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/chat_search_input"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_margin="8dp"
-                    android:background="@null"
-                    android:imeOptions="actionSearch"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textColorHint="?attr/colorOnSurfaceVariant" />
-            </com.google.android.material.textfield.TextInputLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/filter_chips"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingStart="@dimen/spacing_3"
-            android:paddingTop="@dimen/spacing_1"
-            android:paddingEnd="@dimen/spacing_3"
-            app:singleLine="true"
-            app:singleSelection="true">
-
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chip_all"
-                style="@style/Widget.Material3.Chip.Filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:checked="true"
-                android:text="@string/filter_all"
-                app:chipBackgroundColor="@color/chip_filter_background"
-                app:chipStrokeWidth="0dp"
-                android:textColor="@color/chip_filter_text" />
-
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chip_unread"
-                style="@style/Widget.Material3.Chip.Filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/filter_unread"
-                app:chipBackgroundColor="@color/chip_filter_background"
-                app:chipStrokeWidth="0dp"
-                android:textColor="@color/chip_filter_text" />
-
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chip_groups"
-                style="@style/Widget.Material3.Chip.Filter"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/filter_groups"
-                app:chipBackgroundColor="@color/chip_filter_background"
-                app:chipStrokeWidth="0dp"
-                android:textColor="@color/chip_filter_text" />
-        </com.google.android.material.chip.ChipGroup>
-
-        <TextView
-            android:id="@+id/archived_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="?attr/selectableItemBackground"
-            android:clickable="true"
-            android:drawableStart="@drawable/ic_archive"
-            android:drawablePadding="@dimen/spacing_3"
-            android:drawableTint="?attr/colorOnSurfaceVariant"
-            android:focusable="true"
-            android:minHeight="@dimen/profile_row_height"
-            android:paddingStart="@dimen/spacing_4"
-            android:paddingEnd="@dimen/spacing_4"
-            android:text="@string/archived"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp" />
+        android:layout_height="wrap_content"
+        android:background="?android:attr/colorBackground"
+        app:liftOnScroll="false">
 
         <LinearLayout
-            android:id="@+id/loading_placeholder"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:visibility="gone">
+            app:layout_scrollFlags="scroll|enterAlways">
 
-            <include
-                layout="@layout/loading_chat_row"
+            <!-- Compact status tray; hidden until contacts and statuses are loaded. -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/status_recycler_view"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="@dimen/status_tray_height"
+                android:clipToPadding="false"
+                android:paddingStart="@dimen/spacing_3"
+                android:paddingEnd="@dimen/spacing_3"
+                android:visibility="gone" />
 
-            <include
-                layout="@layout/loading_chat_row"
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/chat_search_card"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="48dp"
+                android:layout_marginStart="@dimen/spacing_4"
+                android:layout_marginTop="@dimen/spacing_2"
+                android:layout_marginEnd="@dimen/spacing_4"
+                app:cardBackgroundColor="?attr/colorSurface"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="?attr/colorOutlineVariant"
+                app:strokeWidth="1dp">
 
-            <include
-                layout="@layout/loading_chat_row"
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/chat_search_input_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:hint="@string/search_chats_hint"
+                    app:boxStrokeWidth="0dp"
+                    app:boxStrokeWidthFocused="0dp"
+                    app:hintTextColor="?attr/colorOnSurfaceVariant"
+                    app:startIconDrawable="@drawable/ic_search"
+                    app:startIconTint="?attr/colorOnSurfaceVariant">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/chat_search_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:gravity="center_vertical"
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textColorHint="?attr/colorOnSurfaceVariant"
+                        android:textSize="14sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <HorizontalScrollView
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/spacing_4"
+                android:paddingTop="@dimen/spacing_1"
+                android:paddingEnd="@dimen/spacing_4"
+                android:scrollbars="none">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/filter_chips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:chipSpacingHorizontal="@dimen/spacing_2"
+                    app:singleLine="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_all"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="@string/filter_all"
+                        android:textColor="@color/chip_filter_text"
+                        app:chipBackgroundColor="@color/chip_filter_background"
+                        app:chipStrokeWidth="0dp" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_unread"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/filter_unread"
+                        android:textColor="@color/chip_filter_text"
+                        app:chipBackgroundColor="@color/chip_filter_background"
+                        app:chipStrokeWidth="0dp" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_groups"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/filter_groups"
+                        android:textColor="@color/chip_filter_text"
+                        app:chipBackgroundColor="@color/chip_filter_background"
+                        app:chipStrokeWidth="0dp" />
+                </com.google.android.material.chip.ChipGroup>
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/archived_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:drawableStart="@drawable/ic_archive"
+                android:drawablePadding="@dimen/spacing_3"
+                android:drawableTint="?attr/colorOnSurfaceVariant"
+                android:focusable="true"
+                android:minHeight="@dimen/profile_action_height"
+                android:paddingStart="@dimen/spacing_4"
+                android:paddingEnd="@dimen/spacing_4"
+                android:text="@string/archived"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="14sp" />
         </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recycler_view"
+    <LinearLayout
+        android:id="@+id/loading_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <include
+            layout="@layout/loading_chat_row"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingBottom="@dimen/fab_margin_with_bottom_nav" />
+            android:layout_height="wrap_content" />
 
+        <include
+            layout="@layout/loading_chat_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <include
+            layout="@layout/loading_chat_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recycler_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="@dimen/fab_margin_with_bottom_nav"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
     <ProgressBar
         android:id="@+id/loading_progress"
@@ -173,7 +186,8 @@
         android:gravity="center"
         android:orientation="vertical"
         android:padding="@dimen/spacing_8"
-        android:visibility="gone">
+        android:visibility="gone"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -229,9 +243,9 @@
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="@dimen/fab_margin"
         android:layout_marginBottom="@dimen/fab_margin_with_bottom_nav"
-        android:contentDescription="@string/search_user"
+        android:contentDescription="@string/start_new_chat"
         app:backgroundTint="?attr/colorPrimary"
-        app:srcCompat="@drawable/ic_search"
+        app:srcCompat="@drawable/ic_add"
         app:tint="?attr/colorOnPrimary" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
