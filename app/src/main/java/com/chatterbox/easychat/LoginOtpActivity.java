@@ -9,12 +9,9 @@ import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.chatterbox.easychat.utils.AndroidUtil;
@@ -46,7 +43,6 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
     ProgressBar progressBar;
     TextView resendOtpTextView;
     TextView otpSentToText;
-    ScrollView otpScrollView;
     FirebaseAuth mAuth;
 
     LoginOtpViewModel viewModel;
@@ -55,17 +51,6 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login_otp);
-
-        otpScrollView = findViewById(R.id.login_otp_scroll_view);
-
-        // With adjustResize the ScrollView shrinks when the keyboard opens. Scroll
-        // to the bottom so Verify OTP is never trapped underneath it.
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
-            if (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0) {
-                otpScrollView.post(() -> otpScrollView.fullScroll(View.FOCUS_DOWN));
-            }
-            return insets;
-        });
 
         viewModel = new ViewModelProvider(this).get(LoginOtpViewModel.class);
         mAuth = FirebaseAuth.getInstance();

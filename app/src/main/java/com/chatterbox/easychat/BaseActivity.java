@@ -3,6 +3,7 @@ package com.chatterbox.easychat;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ScrollView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -17,6 +18,11 @@ public abstract class BaseActivity extends AppCompatActivity {
     private int baseBottomBarHeight = -1;
     private int basePagerBottom = -1;
     private int baseDividerBottom = -1;
+    private View authContent;
+    private int authLeft;
+    private int authTop;
+    private int authRight;
+    private int authBottom;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,6 +44,13 @@ public abstract class BaseActivity extends AppCompatActivity {
         if (root == null) {
             return;
         }
+        authContent = findViewById(R.id.auth_content);
+        if (authContent != null) {
+            authLeft = authContent.getPaddingLeft();
+            authTop = authContent.getPaddingTop();
+            authRight = authContent.getPaddingRight();
+            authBottom = authContent.getPaddingBottom();
+        }
         View topBar = findViewById(R.id.toolbar);
         View bottomBar = findViewById(R.id.bottom_navigation);
         View pager = findViewById(R.id.main_view_pager);
@@ -53,6 +66,18 @@ public abstract class BaseActivity extends AppCompatActivity {
             Insets gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures());
             Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
             int bottom = Math.max(bars.bottom, gestures.bottom);
+
+            if (authContent != null) {
+                // adjustResize owns the keyboard height; only scroll when the IME is visible.
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                authContent.setPadding(authLeft + cutout.left, authTop + bars.top,
+                        authRight + cutout.right, authBottom + bottom);
+                if (ime.bottom > 0 && authContent instanceof ScrollView) {
+                    ScrollView scrollView = (ScrollView) authContent;
+                    scrollView.post(() -> scrollView.fullScroll(View.FOCUS_DOWN));
+                }
+                return insets;
+            }
 
             v.setPadding(cutout.left, 0, cutout.right, bottomBar == null ? bottom : 0);
 

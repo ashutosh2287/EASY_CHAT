@@ -36,6 +36,7 @@
 
     <dimen name="input_height">48dp</dimen>
     <dimen name="auth_input_height">56dp</dimen>
+    <dimen name="auth_content_max_width">420dp</dimen>
     <dimen name="button_height">48dp</dimen>
     <dimen name="icon_size_small">20dp</dimen>
     <dimen name="icon_size_medium">24dp</dimen>
