@@ -10,16 +10,12 @@ import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 
-import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
@@ -50,27 +46,7 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
-
-        // Edge-to-edge: the root owns all system-bar and gesture padding so the
-        // 64dp bar sits above the gesture area without changing its content height.
-        ViewCompat.setOnApplyWindowInsetsListener(
-                findViewById(R.id.main_root),
-                (v, insets) -> {
-                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                    Insets gestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures());
-
-                    v.setPadding(
-                            Math.max(bars.left, gestures.left),
-                            bars.top,
-                            Math.max(bars.right, gestures.right),
-                            Math.max(bars.bottom, gestures.bottom)
-                    );
-
-                    return insets;
-                }
-        );
 
         toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
@@ -86,9 +62,6 @@ public class MainActivity extends BaseActivity {
         userRepository = new UserRepository();
 
         bottomNavigationView = findViewById(R.id.bottom_navigation);
-        // Material adds system-bar padding to BottomNavigationView itself. The root
-        // already does that; leave the bar's own 64dp content height intact.
-        ViewCompat.setOnApplyWindowInsetsListener(bottomNavigationView, (v, insets) -> insets);
 
         viewPager = findViewById(R.id.main_view_pager);
         viewPager.setAdapter(new MainPagerAdapter(this));

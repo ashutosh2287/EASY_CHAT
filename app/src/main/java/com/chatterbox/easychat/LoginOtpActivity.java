@@ -13,7 +13,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
@@ -59,30 +58,14 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
 
         otpScrollView = findViewById(R.id.login_otp_scroll_view);
 
-        ViewCompat.setOnApplyWindowInsetsListener(
-                findViewById(android.R.id.content),
-                (v, insets) -> {
-                    Insets systemBars = insets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                    );
-
-                    v.setPadding(
-                            v.getPaddingLeft(),
-                            systemBars.top,
-                            v.getPaddingRight(),
-                            systemBars.bottom
-                    );
-
-                    // With adjustResize the ScrollView shrinks when the keyboard
-                    // opens. Scroll to the bottom so Verify OTP is never trapped
-                    // underneath it.
-                    if (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0) {
-                        otpScrollView.post(() -> otpScrollView.fullScroll(View.FOCUS_DOWN));
-                    }
-
-                    return insets;
-                }
-        );
+        // With adjustResize the ScrollView shrinks when the keyboard opens. Scroll
+        // to the bottom so Verify OTP is never trapped underneath it.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
+            if (insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0) {
+                otpScrollView.post(() -> otpScrollView.fullScroll(View.FOCUS_DOWN));
+            }
+            return insets;
+        });
 
         viewModel = new ViewModelProvider(this).get(LoginOtpViewModel.class);
         mAuth = FirebaseAuth.getInstance();

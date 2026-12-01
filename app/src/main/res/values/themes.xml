@@ -60,7 +60,7 @@
         <item name="textAppearanceEasyChatChatMessage">@style/TextAppearance.EasyChat.ChatMessage</item>
         <item name="textAppearanceEasyChatChatMeta">@style/TextAppearance.EasyChat.ChatMeta</item>
 
-        <item name="android:windowBackground">@color/colorBackground</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
     </style>
 
     <!-- Six accent themes. Each maps palette colors to Material 3 roles. -->
