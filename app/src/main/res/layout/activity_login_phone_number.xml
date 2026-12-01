@@ -112,9 +112,15 @@
                     android:id="@+id/login_countrycode"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    app:ccp_arrowColor="?attr/colorOnSurfaceVariant"
+                    app:ccp_contentColor="?attr/colorOnSurface"
                     app:ccp_defaultNameCode="IN"
                     app:ccp_showFlag="false"
-                    app:ccp_showNameCode="false" />
+                    app:ccp_showNameCode="false"
+                    app:ccpDialog_backgroundColor="?attr/colorSurface"
+                    app:ccpDialog_cornerRadius="12dp"
+                    app:ccpDialog_searchEditTextTint="?attr/colorOnSurface"
+                    app:ccpDialog_textColor="?attr/colorOnSurface" />
 
                 <View
                     android:layout_width="1dp"
@@ -135,7 +141,7 @@
                     android:paddingEnd="12dp"
                     android:textColor="?attr/colorOnSurface"
                     android:textColorHint="?attr/colorOnSurfaceVariant"
-                    android:textSize="16sp" />
+                    android:textSize="18sp" />
             </LinearLayout>
         </com.google.android.material.textfield.TextInputLayout>
 
@@ -143,9 +149,10 @@
             android:id="@+id/send_otp_btn"
             style="@style/Widget.EasyChat.Button.Primary"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:text="@string/send_otp"
-            android:textSize="16sp" />
+            android:textSize="16sp"
+            app:cornerRadius="14dp" />
 
         <ProgressBar
             android:id="@+id/login_progress_bar"
@@ -163,7 +170,8 @@
             android:gravity="center"
             android:text="@string/legal_notice"
             android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -177,7 +185,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/privacy_policy"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textSize="13sp" />
 
             <Button
                 android:id="@+id/terms_of_service_btn"
@@ -185,7 +194,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/terms_of_service"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textSize="13sp" />
 
         </LinearLayout>
     </LinearLayout>
