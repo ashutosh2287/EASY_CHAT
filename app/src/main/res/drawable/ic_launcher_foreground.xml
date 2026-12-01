@@ -5,14 +5,11 @@
     android:viewportHeight="108">
     <!-- Geometry is already inside the 66dp adaptive-icon safe zone; no scale group. -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M40,30 H54 A12,12 0 0 1 66,42 V50 A12,12 0 0 1 54,62 H48 L34,70 L40,62 A12,12 0 0 1 28,50 V42 A12,12 0 0 1 40,30 Z" />
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M 47.13,58.10 A 15 15 0 0 1 35.66,57.59 L 27.22,61.62 L 29.71,52.60 A 15 15 0 1 1 54.99,36.50 L 50.66,39.00 A 10 10 0 1 0 45.42,53.40 Z" />
 
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M58,42 H72 A12,12 0 0 1 84,54 V62 A12,12 0 0 1 72,74 H70 L74,76 L64,74 H58 A12,12 0 0 1 46,62 V54 A12,12 0 0 1 58,42 Z" />
+        android:pathData="M 76.78,65.27 A 13 13 0 1 0 71.29,69.88 L 78.21,72.55 Z" />
 </vector>
