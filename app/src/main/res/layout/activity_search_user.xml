@@ -129,29 +129,32 @@
         android:layout_below="@id/invite_link_btn"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="32dp"
+        android:padding="@dimen/spacing_8"
         android:visibility="gone">
 
         <ImageView
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_marginBottom="16dp"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginBottom="@dimen/spacing_4"
+            android:background="@drawable/circular_bg"
+            android:backgroundTint="?attr/colorPrimaryContainer"
+            android:contentDescription="@string/search_users"
+            android:padding="@dimen/spacing_4"
             android:src="@drawable/ic_search"
-            app:tint="?attr/colorOnSurfaceVariant" />
+            app:tint="?attr/colorOnPrimaryContainer" />
 
         <TextView
             android:id="@+id/empty_title"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:gravity="center"
             android:text="@string/search_users"
             android:textAppearance="?attr/textAppearanceTitleMedium"
             android:textColor="?attr/colorOnSurface" />
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="@dimen/spacing_2"
             android:gravity="center"
             android:text="@string/search_users_desc"
             android:textAppearance="?attr/textAppearanceBodyMedium"

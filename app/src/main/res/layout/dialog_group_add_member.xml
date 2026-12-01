@@ -41,16 +41,34 @@
         android:indeterminateTint="?attr/colorPrimary"
         android:visibility="gone" />
 
-    <TextView
+    <LinearLayout
         android:id="@+id/group_add_empty_state"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_height="120dp"
+        android:layout_marginTop="@dimen/spacing_2"
         android:gravity="center"
-        android:text="@string/no_users_found"
-        android:textAppearance="?attr/textAppearanceBodySmall"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        android:visibility="gone" />
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginBottom="@dimen/spacing_2"
+            android:background="@drawable/circular_bg"
+            android:backgroundTint="?attr/colorPrimaryContainer"
+            android:contentDescription="@string/group_search_hint"
+            android:padding="@dimen/spacing_2"
+            android:src="@drawable/ic_search"
+            app:tint="?attr/colorOnPrimaryContainer" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/no_users_found"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/group_add_error_state"

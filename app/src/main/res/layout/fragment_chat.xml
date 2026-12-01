@@ -15,6 +15,7 @@
         app:liftOnScroll="false">
 
         <LinearLayout
+            android:id="@+id/chat_header_content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -71,6 +72,7 @@
             </com.google.android.material.card.MaterialCardView>
 
             <HorizontalScrollView
+                android:id="@+id/filter_chips_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingStart="@dimen/spacing_4"
@@ -119,22 +121,40 @@
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
 
-            <TextView
+            <LinearLayout
                 android:id="@+id/archived_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackground"
                 android:clickable="true"
-                android:drawableStart="@drawable/ic_archive"
-                android:drawablePadding="@dimen/spacing_3"
-                android:drawableTint="?attr/colorOnSurfaceVariant"
                 android:focusable="true"
+                android:gravity="center_vertical"
                 android:minHeight="@dimen/profile_action_height"
                 android:paddingStart="@dimen/spacing_4"
-                android:paddingEnd="@dimen/spacing_4"
-                android:text="@string/archived"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="14sp" />
+                android:paddingEnd="@dimen/spacing_4">
+
+                <FrameLayout
+                    android:layout_width="52dp"
+                    android:layout_height="52dp">
+
+                    <ImageView
+                        android:layout_width="@dimen/icon_size_medium"
+                        android:layout_height="@dimen/icon_size_medium"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/archived"
+                        android:src="@drawable/ic_archive"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </FrameLayout>
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/spacing_3"
+                    android:layout_weight="1"
+                    android:text="@string/archived"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="14sp" />
+            </LinearLayout>
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -178,63 +198,51 @@
         android:indeterminateTint="?attr/colorPrimary"
         android:visibility="gone" />
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/empty_state"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="@dimen/spacing_8"
+        android:layout_height="match_parent"
         android:visibility="gone"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            app:strokeColor="?attr/colorOutlineVariant"
-            app:strokeWidth="1dp">
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="@dimen/spacing_8">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <ImageView
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:layout_marginBottom="@dimen/spacing_4"
+                android:background="@drawable/circular_bg"
+                android:backgroundTint="?attr/colorPrimaryContainer"
+                android:contentDescription="@string/chats"
+                android:padding="@dimen/spacing_4"
+                android:src="@drawable/ic_chat"
+                app:tint="?attr/colorOnPrimaryContainer" />
+
+            <TextView
+                android:id="@+id/empty_state_text"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:text="@string/no_chats_yet"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
+                android:textColor="?attr/colorOnSurface" />
+
+            <TextView
+                android:id="@+id/empty_state_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_2"
                 android:gravity="center"
-                android:orientation="vertical"
-                android:padding="@dimen/spacing_8">
-
-                <ImageView
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    android:layout_marginBottom="@dimen/spacing_4"
-                    android:background="@drawable/circular_bg"
-                    android:backgroundTint="?attr/colorPrimaryContainer"
-                    android:contentDescription="@string/chats"
-                    android:padding="@dimen/spacing_4"
-                    android:src="@drawable/ic_chat"
-                    app:tint="?attr/colorOnPrimaryContainer" />
-
-                <TextView
-                    android:id="@+id/empty_state_text"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/no_chats_yet"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textColor="?attr/colorOnSurface" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_2"
-                    android:gravity="center"
-                    android:text="@string/start_new_chat"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-    </LinearLayout>
+                android:text="@string/start_new_chat"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+    </FrameLayout>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/search_fab"

@@ -1,5 +1,6 @@
 package com.chatterbox.easychat;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
@@ -67,6 +68,11 @@ import java.util.Set;
 public class ChatFragment extends Fragment {
 
     private static final String TAG = "ChatFragment";
+    private static final String KEY_ARCHIVED_VIEW = "archivedView";
+
+    interface ArchivedViewListener {
+        void onArchivedViewChanged(boolean archived);
+    }
 
     RecyclerView recyclerView;
     RecyclerView statusRecyclerView;
@@ -75,7 +81,9 @@ public class ChatFragment extends Fragment {
     ChatViewModel viewModel;
     View emptyState;
     TextView emptyStateText;
-    TextView archivedRow;
+    View emptyStateHint;
+    View archivedRow;
+    View chatHeaderContent;
     ChipGroup filterChips;
     TextInputEditText chatSearchInput;
     FloatingActionButton searchFab;
@@ -102,11 +110,27 @@ public class ChatFragment extends Fragment {
     private boolean chatroomsLoaded;
     private boolean groupsLoaded;
     private boolean archivedView;
+    private boolean statusTrayHasEntries;
+    private ArchivedViewListener archivedViewListener;
     private String searchQuery = "";
     private ChatListMerger.Filter activeFilter = ChatListMerger.Filter.ALL;
     private final Set<String> unarchiving = new HashSet<>();
 
     public ChatFragment() {
+    }
+
+    @Override
+    public void onAttach(@NonNull Context context) {
+        super.onAttach(context);
+        if (context instanceof ArchivedViewListener) {
+            archivedViewListener = (ArchivedViewListener) context;
+        }
+    }
+
+    @Override
+    public void onDetach() {
+        archivedViewListener = null;
+        super.onDetach();
     }
 
     @Override
@@ -116,7 +140,9 @@ public class ChatFragment extends Fragment {
         recyclerView = view.findViewById(R.id.recycler_view);
         emptyState = view.findViewById(R.id.empty_state);
         emptyStateText = view.findViewById(R.id.empty_state_text);
+        emptyStateHint = view.findViewById(R.id.empty_state_hint);
         archivedRow = view.findViewById(R.id.archived_row);
+        chatHeaderContent = view.findViewById(R.id.chat_header_content);
         filterChips = view.findViewById(R.id.filter_chips);
         chatSearchInput = view.findViewById(R.id.chat_search_input);
         loadingProgress = view.findViewById(R.id.loading_progress);
@@ -163,12 +189,11 @@ public class ChatFragment extends Fragment {
             public void afterTextChanged(Editable s) {
             }
         });
-        archivedRow.setOnClickListener(v -> {
-            archivedView = !archivedView;
-            updateArchivedRow();
-            publishChatList();
-        });
-        updateArchivedRow();
+        if (savedInstanceState != null) {
+            archivedView = savedInstanceState.getBoolean(KEY_ARCHIVED_VIEW, false);
+        }
+        archivedRow.setOnClickListener(v -> setArchivedView(true));
+        applyArchivedChrome();
 
         statusRecyclerView = view.findViewById(R.id.status_recycler_view);
         statusAdapter = new StatusAdapter();
@@ -184,6 +209,7 @@ public class ChatFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        notifyArchivedViewChanged();
         loadStatuses();
     }
 
@@ -336,6 +362,12 @@ public class ChatFragment extends Fragment {
             if (emptyStateText != null) {
                 emptyStateText.setText(emptyMessage());
             }
+            if (emptyStateHint != null) {
+                emptyStateHint.setVisibility(
+                        !archivedView && searchQuery.isEmpty()
+                                && activeFilter == ChatListMerger.Filter.ALL
+                                ? View.VISIBLE : View.GONE);
+            }
             viewModel.setState(entries.isEmpty()
                     ? ChatViewModel.ChatViewModelState.EMPTY
                     : ChatViewModel.ChatViewModelState.SUCCESS);
@@ -374,11 +406,44 @@ public class ChatFragment extends Fragment {
         }
     }
 
-    private void updateArchivedRow() {
-        if (archivedRow == null) {
+    void setArchivedView(boolean archived) {
+        if (archivedView == archived) {
             return;
         }
-        archivedRow.setText(archivedView ? R.string.back_to_chats : R.string.archived);
+        archivedView = archived;
+        if (archived) {
+            searchQuery = "";
+            chatSearchInput.setText(null);
+            activeFilter = ChatListMerger.Filter.ALL;
+            filterChips.check(R.id.chip_all);
+        }
+        applyArchivedChrome();
+        notifyArchivedViewChanged();
+        publishChatList();
+    }
+
+    boolean isArchivedView() {
+        return archivedView;
+    }
+
+    private void applyArchivedChrome() {
+        int visibility = archivedView ? View.GONE : View.VISIBLE;
+        if (chatHeaderContent != null) {
+            chatHeaderContent.setVisibility(visibility);
+        }
+        if (searchFab != null) {
+            searchFab.setVisibility(visibility);
+        }
+        if (statusRecyclerView != null) {
+            statusRecyclerView.setVisibility(
+                    !archivedView && statusTrayHasEntries ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void notifyArchivedViewChanged() {
+        if (archivedViewListener != null) {
+            archivedViewListener.onArchivedViewChanged(archivedView);
+        }
     }
 
     /** Groups have no stored counter: one capped count query per changed row. */
@@ -747,7 +812,8 @@ public class ChatFragment extends Fragment {
                     contact.chatroomId, items.get(0), hasSeen, false));
         }
         statusAdapter.setEntries(entries);
-        statusRecyclerView.setVisibility(View.VISIBLE);
+        statusTrayHasEntries = true;
+        statusRecyclerView.setVisibility(archivedView ? View.GONE : View.VISIBLE);
     }
 
     private List<StatusRepository.Contact> cachedContacts = new ArrayList<>();
@@ -823,6 +889,12 @@ public class ChatFragment extends Fragment {
     void hideEmptyState() {
         if (emptyState != null) emptyState.setVisibility(View.GONE);
         if (recyclerView != null) recyclerView.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(KEY_ARCHIVED_VIEW, archivedView);
     }
 
     @Override

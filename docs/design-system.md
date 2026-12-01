@@ -63,8 +63,8 @@ Teal and Forest light on-primary are dark ink (`#00201D`, `#062315`) so white-on
 
 ## Empty states
 
-- Centred 16dp-radius `MaterialCardView`, `colorSurfaceContainerLow` background, 1dp `colorOutlineVariant` stroke, 0dp elevation.
-- Icon tinted `colorOnSurfaceVariant`, 20sp title, 14sp body, primary action only when there is something to do.
+- Centred borderless content: circular tinted icon, 20sp title, 14sp body, no card or stroke.
+- Icon uses `colorPrimaryContainer` / `colorOnPrimaryContainer`; primary action only when there is something to do.
 - Same pattern on the chats list, archived list, search results and group members.
 
 ## First-run onboarding

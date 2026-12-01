@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -14,8 +15,10 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
@@ -26,7 +29,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.firebase.messaging.FirebaseMessaging;
 
-public class MainActivity extends BaseActivity {
+public class MainActivity extends BaseActivity implements ChatFragment.ArchivedViewListener {
 
     private static final int CHATS_PAGE = 0;
     private static final int PROFILE_PAGE = 1;
@@ -39,6 +42,7 @@ public class MainActivity extends BaseActivity {
 
     private ActivityResultLauncher<String> notificationPermissionLauncher;
     private OnBackPressedCallback backToChatsCallback;
+    private boolean archivedView;
 
     private static final String PREFS_NAME = "easychat_prefs";
     private static final String NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested";
@@ -69,7 +73,14 @@ public class MainActivity extends BaseActivity {
         backToChatsCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                viewPager.setCurrentItem(CHATS_PAGE, true);
+                if (viewPager.getCurrentItem() == PROFILE_PAGE) {
+                    viewPager.setCurrentItem(CHATS_PAGE, true);
+                    return;
+                }
+                ChatFragment chatFragment = chatFragment();
+                if (chatFragment != null) {
+                    chatFragment.setArchivedView(false);
+                }
             }
         };
         getOnBackPressedDispatcher().addCallback(this, backToChatsCallback);
@@ -77,11 +88,10 @@ public class MainActivity extends BaseActivity {
             @Override
             public void onPageSelected(int position) {
                 bottomNavigationView.setSelectedItemId(navItemForPage(position));
-                toolbar.setTitle(position == PROFILE_PAGE ? R.string.profile : R.string.chats);
-                backToChatsCallback.setEnabled(position == PROFILE_PAGE);
-                invalidateOptionsMenu();
+                updateToolbarState();
             }
         });
+        updateToolbarState();
 
         bottomNavigationView.setOnItemSelectedListener(new NavigationBarView.OnItemSelectedListener() {
             @Override
@@ -118,7 +128,7 @@ public class MainActivity extends BaseActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.clear();
-        if (viewPager == null || viewPager.getCurrentItem() == CHATS_PAGE) {
+        if (viewPager != null && viewPager.getCurrentItem() == CHATS_PAGE && !archivedView) {
             getMenuInflater().inflate(R.menu.main_toolbar_menu, menu);
         }
         return true;
@@ -126,6 +136,13 @@ public class MainActivity extends BaseActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == android.R.id.home && archivedView) {
+            ChatFragment chatFragment = chatFragment();
+            if (chatFragment != null) {
+                chatFragment.setArchivedView(false);
+            }
+            return true;
+        }
         if (item.getItemId() == R.id.action_search) {
             startActivity(new Intent(MainActivity.this, SearchUserActivity.class));
             return true;
@@ -135,6 +152,44 @@ public class MainActivity extends BaseActivity {
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    public void onArchivedViewChanged(boolean archived) {
+        archivedView = archived;
+        updateToolbarState();
+    }
+
+    private void updateToolbarState() {
+        boolean profile = viewPager != null && viewPager.getCurrentItem() == PROFILE_PAGE;
+        if (profile) {
+            toolbar.setTitle(R.string.profile);
+            toolbar.setNavigationIcon(null);
+        } else if (archivedView) {
+            toolbar.setTitle(R.string.archived);
+            Drawable up = AppCompatResources.getDrawable(this, R.drawable.ic_arrow_back);
+            if (up != null) {
+                up = DrawableCompat.wrap(up).mutate();
+                DrawableCompat.setTint(up, ContextCompat.getColor(this, R.color.colorOnSurface));
+            }
+            toolbar.setNavigationIcon(up);
+        } else {
+            toolbar.setTitle(R.string.chats);
+            toolbar.setNavigationIcon(null);
+        }
+        if (backToChatsCallback != null) {
+            backToChatsCallback.setEnabled(profile || archivedView);
+        }
+        invalidateOptionsMenu();
+    }
+
+    private ChatFragment chatFragment() {
+        for (Fragment fragment : getSupportFragmentManager().getFragments()) {
+            if (fragment instanceof ChatFragment) {
+                return (ChatFragment) fragment;
+            }
+        }
+        return null;
     }
 
     void getFCMToken() {
