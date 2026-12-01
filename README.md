@@ -58,13 +58,13 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 | E.164 normalization | `PhoneNumberUtil.normalizeToE164(...)` normalizes the entered phone number before auth. |
 | Username setup | `LoginUsernameActivity` enforces a minimum of 3 characters. |
 | Username search | `SearchUserActivity` performs debounced, case-insensitive prefix search on `usernameLower` (`SEARCH_MIN_LENGTH = 3`, `SEARCH_LIMIT = 20`) with a read-only fallback scan for legacy accounts that lack `usernameLower`. |
-| Profile editing | `ProfileFragment` updates the username and uploads a profile picture to Firebase Storage. |
+| Profile editing | The Profile tab shows the avatar, username and phone, plus a Username row and Settings row. `ProfileFragment` updates the username and the avatar badge uploads a profile picture to Firebase Storage. |
 | Profile picture viewer | `ProfilePicViewActivity` shows a full-screen image. |
 | Online / last seen | `lastSeenTimestamp` is refreshed while the app is active and formatted by `UserRepository.formatLastSeen(...)`. |
-| Message preview privacy | `ProfileFragment` toggles optional `users/{uid}.notifyPreview` (default `true`); Cloud Functions replace text with `New message` when it is `false`. |
-| Logout | Clears `users/{uid}.fcmToken` while still authenticated, then signs out and returns to `SplashActivity`. |
-| Delete account | Profile row calls the Admin SDK `deleteAccount` callable after a confirmation and recent-login check. Private data is deleted; shared messages are anonymized. See [the deletion design](docs/ACCOUNT_DELETION.md). |
-| Legal documents | Privacy policy and terms are bundled in the app, linked from the phone sign-in screen and Profile, with canonical Markdown at the repository root. |
+| Message preview privacy | The Settings screen (ProfileFragment in settings mode) toggles optional `users/{uid}.notifyPreview` (default `true`); Cloud Functions replace text with `New message` when it is `false`. |
+| Logout | Settings → Account row clears `users/{uid}.fcmToken` while still authenticated, then signs out and returns to `SplashActivity`. |
+| Delete account | Settings → Account row calls the Admin SDK `deleteAccount` callable after a confirmation and recent-login check. Private data is deleted; shared messages are anonymized. See [the deletion design](docs/ACCOUNT_DELETION.md). |
+| Legal documents | Privacy policy and terms are bundled in the app, linked from the phone sign-in screen and Settings → Legal, with canonical Markdown at the repository root. |
 
 ### 1-to-1 messaging
 
@@ -84,7 +84,7 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 
 | Feature | Description |
 |---------|-------------|
-| Pin / archive | Long-press a chat row for Pin (maximum three), Archive, Mute, or Mark read/unread. Pinned rows group at the top; archived rows move to a separate Archived view and return to the main list on a new incoming message. |
+| Pin / archive | Long-press a chat row for Pin (maximum three), Archive, Mute, or Mark read/unread. Pinned rows group at the top; archived rows move to a dedicated Archived screen state with its own toolbar title/back arrow, and return to the main list on a new incoming message. |
 | Firestore-backed prefs | `ChatPrefsRepository` stores pin, archive, and mute per conversation under `users/{uid}/chatPrefs`. Legacy local mutes migrate once on first use; `ChatListMerger` applies the prefs to ordering and visibility. |
 
 ### Groups
@@ -112,7 +112,7 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 
 | Feature | Description |
 |---------|-------------|
-| Sender-only link previews | `LinkPreviewFetcher` fetches the first URL on the sender's device with `HttpURLConnection`: HTTPS only, 5-second timeout, at most three redirects, first 100 KB, and careful Open Graph parsing. Profile toggle `generateLinkPreviews` defaults on; the stored `{url, title, siteName, imageUrl?}` map is bounded and rule-validated. Receivers never fetch, and tapping the card opens the URL with `ACTION_VIEW`. |
+| Sender-only link previews | `LinkPreviewFetcher` fetches the first URL on the sender's device with `HttpURLConnection`: HTTPS only, 5-second timeout, at most three redirects, first 100 KB, and careful Open Graph parsing. Settings toggle `generateLinkPreviews` defaults on; the stored `{url, title, siteName, imageUrl?}` map is bounded and rule-validated. Receivers never fetch, and tapping the card opens the URL with `ACTION_VIEW`. |
 | Voice recording | With an empty composer, the send button switches to a mic. Hold to record, slide left to cancel, and release to send: AAC/m4a mono at 32 kbps, one-second minimum, five-minute maximum. The clip uploads to `chatMedia/{conversationId}/{messageId}.m4a` with `senderId` metadata; Firestore stores `type: "voice"`, `storagePath`, and `durationMs`. |
 | Voice playback | Voice bubbles show play/pause, a seek bar, duration, and 1x/1.5x/2x speed. One shared `MediaPlayer` plays at a time, requests audio focus, stops on noisy output or when leaving the chat, and push/chat-list previews show `Voice message` with a mic icon and duration. |
 
@@ -150,12 +150,13 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 
 | Feature | Description |
 |---------|-------------|
-| Bottom navigation | `MainActivity` hosts Chat and Profile tabs; icons are vertically centered, equal-sized, and keep purple selected/unselected colors in a 64dp bar. |
+| Bottom navigation | `MainActivity` hosts Chat and Profile tabs; icons are vertically centered, equal-sized, and keep purple selected/unselected colors in a 64dp bar. Archived is a Chats toolbar state, not a third tab. |
 | Theme & accents | `ThemeManager` persists `system` / `light` / `dark` and six accents: Indigo, Violet, Azure, Teal, Rose, Forest. `BaseActivity` applies them before `super.onCreate()` to avoid a flash. |
-| Material 3 + edge-to-edge | `Theme.Material3.DayNight.NoActionBar`, insets handling, RTL support, dark theme, rounded avatars/cards, and purple/lavender accents. |
+| Material 3 + edge-to-edge | `Theme.Material3.DayNight.NoActionBar`, RTL support, dark theme, rounded avatars/cards, and purple/lavender accents. `BaseActivity` owns insets once: toolbar gets top inset, bottom bar gets bottom inset, root/pager stay full width except for cutouts. |
+| Brand assets | The overlapping-bubbles mark is authored inside the central 66dp of the 108dp adaptive-icon viewport. Launcher, monochrome, splash and notification vectors share the same geometry; see [brand assets](docs/brand-assets.md). |
 | FCM receive & deep link | Channel `easychat_chat_channel`; data-only payloads are parsed by `FcmNotificationPayload`. Taps open `SplashActivity` with `userId` (1:1) or `EXTRA_GROUP_ID` / `EXTRA_GROUP_NAME` (group), then route to the matching chat. New tokens update `users/{uid}.fcmToken`; logout deletes it. |
 | Conversation grouping | Notifications are stacked by `chatroom:<id>` or `group:<id>` with a summary notification; the same conversation open in `ChatActivity` suppresses duplicate display via `ChatForegroundTracker`. |
-| Notification settings | Profile row opens the system app notification settings; message-preview privacy is controlled separately by `notifyPreview`. |
+| Notification settings | Settings → Notifications row opens the system app notification settings; message-preview and link-preview toggles are controlled separately. |
 | App Check | Debug builds use the debug provider; release builds use Play Integrity. Initialized in `EasyChatApplication`. |
 | Notification permission | One-time `POST_NOTIFICATIONS` request tracked in `easychat_prefs`. |
 
@@ -429,14 +430,19 @@ FCM tap → SplashActivity
 SplashActivity (LAUNCHER, exported)
 ├── [Logged In] → MainActivity
 │   ├── Bottom nav: Chats → ChatFragment
+│   │   ├── Archived → toolbar title/back; hides tray, search, chips and FAB
 │   │   ├── Status tray → StatusComposerDialog / StatusViewerActivity
 │   │   ├── 1:1 row → ChatActivity
 │   │   └── group row → ChatActivity (group mode)
 │   ├── Bottom nav: Profile → ProfileFragment
-│   │   ├── Update username
-│   │   ├── Upload profile picture
-│   │   ├── Notification settings (system) + message preview toggle
-│   │   └── Logout → SplashActivity (token cleared first)
+│   │   ├── Avatar badge → upload profile picture
+│   │   ├── Username row → update username
+│   │   └── Settings → SettingsActivity
+│   │       ├── Appearance: theme mode + accent swatches
+│   │       ├── Notifications: system settings, message preview, link previews
+│   │       ├── Privacy + Invite: privacy, share/reset invite link
+│   │       ├── Legal: privacy policy + terms
+│   │       └── Account: delete account + logout → SplashActivity
 │   └── Search button → SearchUserActivity → ChatActivity
 │
 ├── [Not Logged In] → LoginPhoneNumberActivity → LoginOtpActivity
@@ -472,6 +478,7 @@ ImageViewerActivity (full-screen chat photo with zoom/save/share)
 | `LoginPhoneNumberActivity` | `false` | Phone input |
 | `LoginOtpActivity` | `false` | OTP verification |
 | `LoginUsernameActivity` | `false` | Username setup |
+| `SettingsActivity` | `false` | Dedicated grouped settings screen |
 | `ChatActivity` | `false` | 1:1 or group chat |
 | `ContactInfoActivity` | `false` | 1:1 contact details |
 | `NewGroupActivity` | `false` | Group creation |
@@ -951,7 +958,7 @@ The first two support `--project`, `--service-account`, `--limit`, and local emu
 - **Group messages are immutable except reactions and sender tombstones.** No client edit or hard delete, and group deletion is disabled in v1; each member may write only their own reaction key, and only the sender may tombstone inside two days.
 - **Message actions ship Reply, reactions, Forward, and delete/clear in Stage 4.** Quote taps page up to 10 older 50-message pages before showing `Original message not available`; Forward copies text or photos to up to five 1:1/group conversations and marks copies with `forwarded: true`. Delete-for-everyone leaves a two-day sender-only tombstone; clear-for-me hides messages up to now on this account only. Message info with sent/seen or group `Read by` remains deferred to Stage 5.
 - **Privacy rules are deployed separately.** Stage 1 settings are enforced in Firestore/Storage rules; backfill legacy fields with `scripts/migrate_privacy.js` before tightening them. Avatar URLs are resolved in memory so Storage rules are checked, but a URL already handed to a client cannot be revoked, and `avatarAccess.allowedUids` must be kept in sync when contacts change. Blocks are enforced independently in Storage rules, so a stale allowed-UID entry cannot outlive a block.
-- **Account deletion preserves shared history.** Your own messages become “Account deleted”, but already-deleted messages stay tombstones; timestamps and room membership remain so other people do not lose conversations. Chat photos uploaded by you are not bulk-deleted; only the profile photo object is removed. The callable and `views` index must be deployed before the Profile row works.
+- **Account deletion preserves shared history.** Your own messages become “Account deleted”, but already-deleted messages stay tombstones; timestamps and room membership remain so other people do not lose conversations. Chat photos uploaded by you are not bulk-deleted; only the profile photo object is removed. The callable and `views` index must be deployed before the Settings → Account row works.
 - **Legal text is bundled in the app.** Updating policy/terms requires both the root Markdown files and the matching asset files, then a new release.
 - **Not implemented:** voice/video calls, wallpaper, and media galleries or document browsing. Link cards open in the browser via `ACTION_VIEW`; there is no in-app browser.
 - **Chat deletion is batched client-side.** It reads message IDs and deletes in batches of up to 450 writes; very large conversations should move to a recursive Cloud Function.
