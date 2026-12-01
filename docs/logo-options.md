@@ -12,7 +12,8 @@ Three chat-first alternatives were considered. All are VectorDrawables, use a si
 
 - **White on indigo launcher background:** every visible path is `#FFFFFF`; the indigo is only the preview background, not baked into the asset.
 - **Android 13 themed/monochrome layer:** no second color and no baked background, so a single system tint colors the whole mark. A’s “e” is real transparency, not an indigo-colored cutout.
-- **Status-bar notification glyph:** white-on-transparent with enough stroke/body mass to read at 24dp. B uses a 6-unit stroke and C uses an 8-unit tail stroke plus a solid dot.
+- **Status-bar notification glyph:** white-on-transparent with enough stroke/body mass to read at 24dp. B uses a 5-unit stroke and C uses an 8-unit tail stroke plus a solid dot.
+- **Safe zone:** option B is authored directly inside the central 66dp of the 108dp viewport (x/y 21..87), so it survives both adaptive-icon and Android 12+ splash circular masks without an extra scale group.
 - **24dp in-app icon:** simple geometry, no fine detail, no gradients, no text font dependency. A’s letter is drawn as paths, not a `TextView`.
 
 ## How to preview in Android Studio

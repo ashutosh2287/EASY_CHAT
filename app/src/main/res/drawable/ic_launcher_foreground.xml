@@ -3,22 +3,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Scaled into the 66dp adaptive-icon safe zone. -->
-    <group
-        android:name="brand"
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.72"
-        android:scaleY="0.72">
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="6"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:pathData="M30,14 H68 A16,16 0 0 1 84,30 V56 A16,16 0 0 1 68,72 H46 L26,88 L32,72 H30 A16,16 0 0 1 14,56 V30 A16,16 0 0 1 30,14 Z" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M58,30 H84 A16,16 0 0 1 100,46 V68 A16,16 0 0 1 84,84 H60 L42,98 L48,84 H58 A16,16 0 0 1 42,68 V46 A16,16 0 0 1 58,30 Z" />
-    </group>
+    <!-- Geometry is already inside the 66dp adaptive-icon safe zone; no scale group. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40,30 H54 A12,12 0 0 1 66,42 V50 A12,12 0 0 1 54,62 H48 L34,70 L40,62 A12,12 0 0 1 28,50 V42 A12,12 0 0 1 40,30 Z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M58,42 H72 A12,12 0 0 1 84,54 V62 A12,12 0 0 1 72,74 H70 L74,76 L64,74 H58 A12,12 0 0 1 46,62 V54 A12,12 0 0 1 58,42 Z" />
 </vector>
