@@ -59,11 +59,12 @@
                 android:text="3" />
         </LinearLayout>
 
-        <!-- Icon -->
+        <!-- Avatar placeholder -->
         <ImageView
-            android:layout_width="120dp"
-            android:layout_height="120dp"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
             android:layout_marginBottom="32dp"
+            android:contentDescription="@string/username"
             android:src="@drawable/ic_person"
             app:tint="?attr/colorPrimary" />
 
@@ -84,55 +85,59 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <!-- Username input card -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Compact outlined username field; counter and rule sit below the box. -->
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/username_input_layout"
+            style="@style/Widget.EasyChat.TextInputLayout.Auth"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/auth_input_height"
+            android:layout_marginBottom="8dp"
+            android:hint="@string/username">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/login_username"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@null"
+                android:inputType="text"
+                android:maxLength="20"
+                android:textColor="?attr/colorOnSurface"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                android:textSize="18sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="24dp"
-            app:cardBackgroundColor="?attr/colorSurface"
-            app:cardCornerRadius="16dp"
-            app:cardElevation="0dp"
-            app:strokeColor="?attr/colorOutlineVariant"
-            app:strokeWidth="1dp">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/username_input_layout"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
+            <TextView
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:hint="@string/username"
-                app:boxStrokeWidth="0dp"
-                app:boxStrokeWidthFocused="0dp"
-                app:hintTextColor="?attr/colorOnSurfaceVariant"
-                app:startIconDrawable="@drawable/ic_person"
-                app:startIconTint="?attr/colorOnSurfaceVariant"
-                app:counterEnabled="true"
-                app:counterMaxLength="20"
-                app:counterTextColor="?attr/colorOnSurfaceVariant"
-                app:counterOverflowTextColor="?attr/colorError">
+                android:layout_weight="1"
+                android:text="@string/username_rule"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp" />
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/login_username"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_margin="16dp"
-                    android:background="@null"
-                    android:hint="@string/username"
-                    android:inputType="text"
-                    android:maxLength="20"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textColorHint="?attr/colorOnSurfaceVariant"
-                    android:textSize="16sp" />
-            </com.google.android.material.textfield.TextInputLayout>
-        </com.google.android.material.card.MaterialCardView>
+            <TextView
+                android:id="@+id/username_counter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp"
+                tools:text="0/20" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/login_let_me_in_btn"
             style="@style/Widget.EasyChat.Button.Primary"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:text="@string/let_me_in"
-            android:textSize="16sp" />
+            android:textSize="16sp"
+            app:cornerRadius="14dp" />
 
         <ProgressBar
             android:id="@+id/login_progress_bar"

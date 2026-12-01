@@ -170,6 +170,8 @@
     <string name="update_failed_permission">Update blocked by account permissions. Please log in again.</string>
     <string name="update_failed_network">Couldn’t update profile. Check your connection and try again.</string>
     <string name="username_min_length">Username length should be at least 3 chars</string>
+    <string name="username_rule">3-20 characters</string>
+    <string name="username_counter">%1$d/20</string>
     <string name="failed_load_user_data">Failed to load user data</string>
     <string name="please_sign_in_again">Please sign in again</string>
     <string name="failed_set_username">Failed to set username</string>

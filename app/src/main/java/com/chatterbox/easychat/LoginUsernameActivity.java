@@ -2,9 +2,12 @@ package com.chatterbox.easychat;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 
@@ -27,6 +30,7 @@ public class LoginUsernameActivity extends BaseActivity {
     TextInputLayout usernameInputLayout;
     Button letMeInBtn;
     ProgressBar progressBar;
+    TextView usernameCounter;
     String phoneNumber;
     UserModel userModel;
     UserRepository userRepository;
@@ -41,11 +45,29 @@ public class LoginUsernameActivity extends BaseActivity {
         usernameInputLayout = findViewById(R.id.username_input_layout);
         letMeInBtn = findViewById(R.id.login_let_me_in_btn);
         progressBar = findViewById(R.id.login_progress_bar);
+        usernameCounter = findViewById(R.id.username_counter);
         userRepository = new UserRepository();
         authRepository = new AuthRepository();
 
         phoneNumber = getIntent().getStringExtra("phone");
         getUsername();
+
+        usernameInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                usernameCounter.setText(getString(R.string.username_counter, s.length()));
+                usernameInputLayout.setError(null);
+            }
+        });
+        usernameCounter.setText(getString(R.string.username_counter, usernameInput.length()));
 
         letMeInBtn.setOnClickListener((v -> {
             setUsername();
