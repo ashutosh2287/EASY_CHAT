@@ -22,7 +22,7 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="32dp"
+            android:layout_marginBottom="24dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -59,78 +59,272 @@
                 android:text="3" />
         </LinearLayout>
 
-        <!-- Icon -->
-        <ImageView
-            android:layout_width="120dp"
-            android:layout_height="120dp"
-            android:layout_marginBottom="32dp"
-            android:src="@drawable/ic_brand_mark"
-            app:tint="?attr/colorPrimary" />
+        <!-- Logo mark in a circular tonal badge (72dp, mark ~60%) -->
+        <FrameLayout
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            android:layout_marginBottom="24dp"
+            android:background="@drawable/otp_logo_badge">
+
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/ic_brand_mark"
+                app:tint="?attr/colorOnSecondaryContainer" />
+        </FrameLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:gravity="center"
-            android:text="@string/enter_otp"
+            android:text="@string/otp_title"
             android:textAppearance="?attr/textAppearanceHeadlineSmall" />
 
         <TextView
             android:id="@+id/otp_sent_to_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="32dp"
+            android:layout_marginBottom="4dp"
             android:gravity="center"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <!-- Slim single-row OTP field; only TextInputLayout owns the floating label. -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/otp_input_layout"
-            style="@style/Widget.EasyChat.TextInputLayout.Auth"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/auth_input_height"
-            android:layout_marginBottom="24dp"
-            android:hint="@string/otp"
-            app:startIconDrawable="@drawable/ic_lock"
-            app:startIconTint="?attr/colorOnSurfaceVariant">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/login_otp"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@null"
-                android:inputType="number"
-                android:maxLength="6"
-                android:textAlignment="center"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="24sp" />
-        </com.google.android.material.textfield.TextInputLayout>
-
         <Button
-            android:id="@+id/login_next_btn"
-            style="@style/Widget.EasyChat.Button.Auth"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:enabled="false"
-            android:text="@string/verify_otp"
-            android:textSize="16sp" />
+            android:id="@+id/change_number_btn"
+            style="@style/Widget.EasyChat.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
+            android:text="@string/change_number"
+            android:textAllCaps="false"
+            android:textSize="13sp" />
 
-        <ProgressBar
-            android:id="@+id/login_progress_bar"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_gravity="center"
-            android:layout_marginTop="16dp"
-            android:indeterminateTint="?attr/colorPrimary"
+        <!-- One hidden EditText owns the input; six display boxes mirror its text. -->
+        <EditText
+            android:id="@+id/login_otp"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:alpha="0"
+            android:autofillHints="smsOTPCode"
+            android:importantForAutofill="yes"
+            android:inputType="number"
+            android:maxLength="6"
+            android:visibility="visible" />
+
+        <LinearLayout
+            android:id="@+id/otp_boxes_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/otp_box_0"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/otp_box_background">
+
+                <TextView
+                    android:id="@+id/otp_digit_0"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/otp_cursor_0"
+                    android:layout_width="2dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/otp_box_1"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/otp_box_background">
+
+                <TextView
+                    android:id="@+id/otp_digit_1"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/otp_cursor_1"
+                    android:layout_width="2dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/otp_box_2"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/otp_box_background">
+
+                <TextView
+                    android:id="@+id/otp_digit_2"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/otp_cursor_2"
+                    android:layout_width="2dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/otp_box_3"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/otp_box_background">
+
+                <TextView
+                    android:id="@+id/otp_digit_3"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/otp_cursor_3"
+                    android:layout_width="2dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/otp_box_4"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/otp_box_background">
+
+                <TextView
+                    android:id="@+id/otp_digit_4"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/otp_cursor_4"
+                    android:layout_width="2dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/otp_box_5"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/otp_box_background">
+
+                <TextView
+                    android:id="@+id/otp_digit_5"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:id="@+id/otp_cursor_5"
+                    android:layout_width="2dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:background="?attr/colorPrimary"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/otp_error_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:gravity="center"
+            android:textColor="?attr/colorError"
+            android:textSize="13sp"
             android:visibility="gone" />
+
+        <!-- Verify button with an in-button progress indicator (no layout jump). -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/login_next_btn"
+                style="@style/Widget.EasyChat.Button.Auth"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:enabled="false"
+                android:text="@string/verify_otp"
+                android:textSize="16sp"
+                app:cornerRadius="14dp" />
+
+            <ProgressBar
+                android:id="@+id/login_progress_bar"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:indeterminateTint="?attr/colorOnPrimary"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/resend_otp_textview"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="12dp"
             android:gravity="center"
             android:text="@string/resend_otp"
             android:textAppearance="?attr/textAppearanceBodyMedium"

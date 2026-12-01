@@ -1,13 +1,15 @@
 package com.chatterbox.easychat;
 
+import android.animation.ObjectAnimator;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.Spannable;
 import android.text.TextWatcher;
 import android.util.Log;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -16,6 +18,8 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.OtpErrorMessages;
+import com.chatterbox.easychat.utils.OtpInput;
+import com.chatterbox.easychat.utils.PhoneFormatter;
 import com.chatterbox.easychat.utils.PhoneNumberUtil;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
@@ -28,24 +32,38 @@ import com.google.firebase.auth.PhoneAuthCredential;
 import com.google.firebase.auth.PhoneAuthOptions;
 import com.google.firebase.auth.PhoneAuthProvider;
 
-import com.google.android.material.textfield.TextInputEditText;
-import com.google.android.material.textfield.TextInputLayout;
-
 import java.util.concurrent.TimeUnit;
 
 public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.TimerListener {
 
     private static final String TAG = "LoginOtpActivity";
 
-    TextInputEditText otpInput;
-    TextInputLayout otpInputLayout;
-    Button nextBtn;
-    ProgressBar progressBar;
-    TextView resendOtpTextView;
-    TextView otpSentToText;
-    FirebaseAuth mAuth;
+    private static final int BOX_COUNT = OtpInput.LENGTH;
 
-    LoginOtpViewModel viewModel;
+    private final View[] boxes = new View[BOX_COUNT];
+    private final TextView[] digits = new TextView[BOX_COUNT];
+    private final View[] cursors = new View[BOX_COUNT];
+
+    private static final int[] BOX_IDS = {R.id.otp_box_0, R.id.otp_box_1, R.id.otp_box_2,
+            R.id.otp_box_3, R.id.otp_box_4, R.id.otp_box_5};
+    private static final int[] DIGIT_IDS = {R.id.otp_digit_0, R.id.otp_digit_1, R.id.otp_digit_2,
+            R.id.otp_digit_3, R.id.otp_digit_4, R.id.otp_digit_5};
+    private static final int[] CURSOR_IDS = {R.id.otp_cursor_0, R.id.otp_cursor_1, R.id.otp_cursor_2,
+            R.id.otp_cursor_3, R.id.otp_cursor_4, R.id.otp_cursor_5};
+
+    private EditText otpInput;
+    private Button nextBtn;
+    private ProgressBar progressBar;
+    private TextView resendOtpTextView;
+    private TextView otpSentToText;
+    private TextView otpErrorText;
+    private View boxesRow;
+    private FirebaseAuth mAuth;
+
+    private boolean submitting;
+    private boolean errorState;
+
+    private LoginOtpViewModel viewModel;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,11 +74,20 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
         mAuth = FirebaseAuth.getInstance();
 
         otpInput = findViewById(R.id.login_otp);
-        otpInputLayout = findViewById(R.id.otp_input_layout);
         nextBtn = findViewById(R.id.login_next_btn);
         progressBar = findViewById(R.id.login_progress_bar);
         resendOtpTextView = findViewById(R.id.resend_otp_textview);
         otpSentToText = findViewById(R.id.otp_sent_to_text);
+        otpErrorText = findViewById(R.id.otp_error_text);
+        boxesRow = findViewById(R.id.otp_boxes_row);
+        changeNumberButton();
+
+        for (int i = 0; i < BOX_COUNT; i++) {
+            boxes[i] = findViewById(BOX_IDS[i]);
+            digits[i] = findViewById(DIGIT_IDS[i]);
+            cursors[i] = findViewById(CURSOR_IDS[i]);
+            boxes[i].setOnClickListener(v -> focusInput());
+        }
 
         if (viewModel.getPhoneNumber() == null) {
             String phoneNumber = getIntent().getStringExtra("phone");
@@ -70,37 +97,37 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
             }
         }
 
-        // Display the phone number the OTP was sent to
         if (viewModel.getPhoneNumber() != null) {
-            otpSentToText.setText(getString(R.string.otp_sent_to, viewModel.getPhoneNumber()));
+            otpSentToText.setText(getString(R.string.otp_sent_to_formatted,
+                    PhoneFormatter.format(viewModel.getPhoneNumber())));
         }
 
         viewModel.setTimerListener(this);
         updateVerifyButtonState();
 
-        // Auto-focus and auto-advance for OTP input
         otpInput.addTextChangedListener(new TextWatcher() {
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (s.length() == 6) {
-                    String enteredOtp = s.toString().trim();
-                    String verificationId = viewModel.getVerificationCode();
-                    if (verificationId != null) {
-                        PhoneAuthCredential credential = PhoneAuthProvider.getCredential(verificationId, enteredOtp);
-                        signIn(credential);
-                    }
-                }
             }
 
             @Override
             public void afterTextChanged(Editable s) {
-                applyDigitSpacing(s);
+                String normalized = OtpInput.normalize(s.toString());
+                if (!normalized.equals(s.toString())) {
+                    otpInput.setText(normalized);
+                    return;
+                }
+                if (normalized.length() > 0) {
+                    clearOtpError();
+                }
+                renderBoxes();
                 updateVerifyButtonState();
-                if (s.length() > 0) {
-                    otpInputLayout.setError(null);
+                if (OtpInput.isComplete(normalized)) {
+                    verifyOtp();
                 }
             }
         });
@@ -113,31 +140,31 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
             resendOtpTextView.setEnabled(true);
         }
 
-        nextBtn.setOnClickListener(v -> {
-            String enteredOtp = otpInput.getText().toString().trim();
-            if (enteredOtp.isEmpty()) {
-                otpInputLayout.setError(getString(R.string.error_enter_otp));
-                return;
-            }
-            if (enteredOtp.length() != 6) {
-                otpInputLayout.setError(getString(R.string.error_otp_length));
-                return;
-            }
-            String verificationId = viewModel.getVerificationCode();
-            if (verificationId == null) {
-                AndroidUtil.showToast(this, R.string.session_expired);
-                return;
-            }
-            otpInputLayout.setError(null);
-            PhoneAuthCredential credential = PhoneAuthProvider.getCredential(verificationId, enteredOtp);
-            signIn(credential);
-        });
+        renderBoxes();
+
+        nextBtn.setOnClickListener(v -> verifyOtp());
 
         resendOtpTextView.setOnClickListener((v) -> {
             if (viewModel.getResendingToken() != null) {
                 sendOtp(viewModel.getPhoneNumber(), true);
             }
         });
+    }
+
+    private void changeNumberButton() {
+        Button changeNumber = findViewById(R.id.change_number_btn);
+        changeNumber.setOnClickListener(v -> finish());
+    }
+
+    private void focusInput() {
+        if (submitting) {
+            return;
+        }
+        otpInput.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(otpInput, InputMethodManager.SHOW_IMPLICIT);
+        }
     }
 
     void sendOtp(String phoneNumber, boolean isResend) {
@@ -220,31 +247,84 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
         return getString(OtpErrorMessages.verification(details));
     }
 
-    private void applyDigitSpacing(Editable text) {
-        if (text == null || text.length() == 0) {
-            return;
+    private void renderBoxes() {
+        String value = OtpInput.normalize(otpInput.getText() != null ? otpInput.getText().toString() : "");
+        int active = value.length();
+        for (int i = 0; i < BOX_COUNT; i++) {
+            digits[i].setText(i < active ? String.valueOf(value.charAt(i)) : "");
+            if (errorState) {
+                boxes[i].setBackgroundResource(R.drawable.otp_box_error);
+            } else if (i == active && active < BOX_COUNT) {
+                boxes[i].setBackgroundResource(R.drawable.otp_box_active);
+            } else {
+                boxes[i].setBackgroundResource(R.drawable.otp_box_background);
+            }
+            boolean showCursor = i == active && active < BOX_COUNT && !submitting;
+            cursors[i].setVisibility(showCursor ? View.VISIBLE : View.GONE);
         }
-        // ScaleXSpan widens only the typed digits; the hint/floating label is untouched.
-        text.setSpan(new android.text.style.ScaleXSpan(1.12f),
-                0, text.length(), Spannable.SPAN_INCLUSIVE_INCLUSIVE);
+        otpInput.setContentDescription(getString(R.string.otp_talkback, active));
     }
 
     private void updateVerifyButtonState() {
-        Editable text = otpInput.getText();
-        nextBtn.setEnabled(text != null && text.length() == 6);
+        String value = otpInput.getText() != null ? otpInput.getText().toString() : "";
+        nextBtn.setEnabled(!submitting && OtpInput.isComplete(value));
+    }
+
+    private void verifyOtp() {
+        if (submitting) {
+            return;
+        }
+        String enteredOtp = OtpInput.normalize(otpInput.getText() != null ? otpInput.getText().toString() : "");
+        if (!OtpInput.isComplete(enteredOtp)) {
+            return;
+        }
+        String verificationId = viewModel.getVerificationCode();
+        if (verificationId == null) {
+            AndroidUtil.showToast(this, R.string.session_expired);
+            return;
+        }
+        clearOtpError();
+        setInProgress(true);
+        PhoneAuthCredential credential = PhoneAuthProvider.getCredential(verificationId, enteredOtp);
+        signIn(credential);
     }
 
     void setInProgress(boolean inProgress) {
+        submitting = inProgress;
         if (inProgress) {
             progressBar.setVisibility(View.VISIBLE);
-            nextBtn.setVisibility(View.GONE);
             resendOtpTextView.setEnabled(false);
+            otpInput.setEnabled(false);
+            for (View box : boxes) {
+                box.setEnabled(false);
+            }
         } else {
             progressBar.setVisibility(View.GONE);
-            nextBtn.setVisibility(View.VISIBLE);
             resendOtpTextView.setEnabled(true);
+            otpInput.setEnabled(true);
+            for (View box : boxes) {
+                box.setEnabled(true);
+            }
+            renderBoxes();
             updateVerifyButtonState();
         }
+    }
+
+    private void showOtpError(String message) {
+        errorState = true;
+        otpErrorText.setText(message);
+        otpErrorText.setVisibility(View.VISIBLE);
+        renderBoxes();
+        ObjectAnimator.ofFloat(boxesRow, "translationX", 0f, -10f, 10f, -8f, 8f, 0f).setDuration(280).start();
+    }
+
+    private void clearOtpError() {
+        if (!errorState) {
+            return;
+        }
+        errorState = false;
+        otpErrorText.setVisibility(View.GONE);
+        renderBoxes();
     }
 
     void signIn(PhoneAuthCredential phoneAuthCredential) {
@@ -263,8 +343,7 @@ public class LoginOtpActivity extends BaseActivity implements LoginOtpViewModel.
                 } else {
                     Exception exception = task.getException();
                     Log.e(TAG, "signIn failed", exception);
-                    String errorMessage = getSignInErrorMessage(exception);
-                    AndroidUtil.showToast(LoginOtpActivity.this, errorMessage);
+                    showOtpError(getSignInErrorMessage(exception));
                 }
             }
         });

@@ -38,6 +38,10 @@
     <string name="well_send_a_verification_code">We\'ll send a verification code to this number</string>
     <string name="enter_otp">Enter OTP sent to your phone number</string>
     <string name="otp_sent_to">OTP sent to %s</string>
+    <string name="otp_title">Enter the code</string>
+    <string name="otp_sent_to_formatted">We sent a 6-digit code to %s</string>
+    <string name="change_number">Change number</string>
+    <string name="otp_talkback">Enter the 6 digit code, %d digits entered</string>
     <string name="enter_username">Enter Your Username</string>
     <string name="this_will_be_your_display_name">This will be your display name</string>
     <string name="send_otp">Send OTP</string>
