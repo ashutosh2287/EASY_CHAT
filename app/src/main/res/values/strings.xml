@@ -308,8 +308,6 @@
     <string name="notification_group_summary">New messages</string>
     <string name="notification_settings">Notification settings</string>
     <string name="notification_preview">Message preview</string>
-    <string name="preview_on">Show text in notifications</string>
-    <string name="preview_off">Hide text in notifications</string>
     <string name="preview_updated">Notification preview updated</string>
     <string name="preview_failed">Couldn’t update notification preview</string>
     <string name="group_mute_notifications">Mute group notifications</string>

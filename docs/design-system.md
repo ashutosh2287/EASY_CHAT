@@ -61,6 +61,12 @@ Teal and Forest light on-primary are dark ink (`#00201D`, `#062315`) so white-on
 - Decorative layers are `importantForAccessibility="no"`; the wrapper supplies `contentDescription` via `avatar_of`.
 - Group avatars use the group icon overlay; online dot uses `colorSurface` ring + status color.
 
+## Settings and profile
+
+- Profile tab stays calm: account header, one username/edit row, one Settings row. All wider controls live only on the Settings screen.
+- Settings groups are Appearance, Notifications, Privacy, Invite, Legal and Account; each group is a 0dp-elevation card with 56dp rows and a label only where it adds meaning.
+- Leading icons occupy a 24dp column with a 16dp gap; trailing text actions use compact values (On/Off, Update) and never wrap.
+
 ## Empty states
 
 - Centred borderless content: circular tinted icon, 20sp title, 14sp body, no card or stroke.

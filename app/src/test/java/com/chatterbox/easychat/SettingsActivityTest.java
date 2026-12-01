@@ -2,9 +2,11 @@ package com.chatterbox.easychat;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.GridLayout;
 
 import androidx.fragment.app.Fragment;
 
@@ -31,9 +33,14 @@ public class SettingsActivityTest {
         assertNotNull(root);
         assertEquals(View.GONE, root.findViewById(R.id.profile_header).getVisibility());
         assertEquals(View.GONE, root.findViewById(R.id.settings_btn).getVisibility());
+        assertEquals(View.GONE, root.findViewById(R.id.profile_edit_section).getVisibility());
         assertEquals(View.VISIBLE, root.findViewById(R.id.settings_content).getVisibility());
         assertEquals(activity.getString(R.string.settings),
                 ((MaterialToolbar) activity.findViewById(R.id.toolbar)).getTitle());
+
+        View swatches = root.findViewById(R.id.accent_swatches);
+        assertTrue(swatches instanceof GridLayout);
+        assertEquals(6, ((GridLayout) swatches).getChildCount());
     }
 
     @Test
@@ -53,6 +60,7 @@ public class SettingsActivityTest {
         assertNotNull(root);
         assertEquals(View.VISIBLE, root.findViewById(R.id.profile_header).getVisibility());
         assertEquals(View.VISIBLE, root.findViewById(R.id.settings_btn).getVisibility());
+        assertEquals(View.VISIBLE, root.findViewById(R.id.profile_edit_section).getVisibility());
         assertEquals(View.GONE, root.findViewById(R.id.settings_content).getVisibility());
     }
 }

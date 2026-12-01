@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -90,6 +91,7 @@ public class ProfileFragment extends Fragment {
         View settingsButton = view.findViewById(R.id.settings_btn);
         view.findViewById(R.id.profile_header).setVisibility(settingsMode ? View.GONE : View.VISIBLE);
         settingsButton.setVisibility(settingsMode ? View.GONE : View.VISIBLE);
+        view.findViewById(R.id.profile_edit_section).setVisibility(settingsMode ? View.GONE : View.VISIBLE);
         view.findViewById(R.id.settings_content).setVisibility(settingsMode ? View.VISIBLE : View.GONE);
         if (!settingsMode) {
             settingsButton.setOnClickListener(v ->
@@ -296,7 +298,7 @@ public class ProfileFragment extends Fragment {
 
     private void updatePreviewButton() {
         if (previewToggleBtn != null) {
-            previewToggleBtn.setText(notifyPreview ? R.string.preview_on : R.string.preview_off);
+            previewToggleBtn.setText(notifyPreview ? R.string.link_preview_on : R.string.link_preview_off);
         }
         if (linkPreviewToggleBtn != null) {
             linkPreviewToggleBtn.setText(generateLinkPreviews
@@ -524,7 +526,7 @@ public class ProfileFragment extends Fragment {
 
     /** Builds the six in-app accent swatches from ThemeManager's palette table. */
     private void setupAccentSwatches(View view) {
-        LinearLayout container = view.findViewById(R.id.accent_swatches);
+        GridLayout container = view.findViewById(R.id.accent_swatches);
         if (container == null || getContext() == null) {
             return;
         }
@@ -534,8 +536,8 @@ public class ProfileFragment extends Fragment {
         int[] swatchColors = ThemeManager.swatchColors();
         int selected = ThemeManager.indexOf(ThemeManager.getAccent(requireContext()));
         float density = getResources().getDisplayMetrics().density;
-        int size = Math.round(32 * density);
-        int marginEnd = Math.round(6 * density);
+        int size = Math.round(28 * density);
+        int marginEnd = Math.round(4 * density);
 
         android.content.res.TypedArray onPrimaryAttrs = requireContext()
                 .obtainStyledAttributes(new int[]{com.google.android.material.R.attr.colorOnPrimary});
@@ -547,8 +549,11 @@ public class ProfileFragment extends Fragment {
         for (int i = 0; i < accents.length; i++) {
             final int index = i;
             MaterialButton swatch = new MaterialButton(requireContext());
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
-            params.setMargins(0, 0, marginEnd, 0);
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                    GridLayout.spec(i / 3), GridLayout.spec(i % 3));
+            params.width = size;
+            params.height = size;
+            params.setMarginEnd(marginEnd);
             swatch.setLayoutParams(params);
             swatch.setCornerRadius(size / 2);
             swatch.setBackgroundTintList(ColorStateList.valueOf(
