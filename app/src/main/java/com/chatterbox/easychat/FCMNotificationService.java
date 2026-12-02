@@ -133,7 +133,7 @@ public class FCMNotificationService extends FirebaseMessagingService {
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification_small)
+                .setSmallIcon(R.drawable.ic_stat_logo)
                 .setColor(ContextCompat.getColor(this, R.color.my_primary))
                 .setContentTitle(title)
                 .setContentText(body)
@@ -147,7 +147,7 @@ public class FCMNotificationService extends FirebaseMessagingService {
 
         if (conversationKey != null) {
             NotificationCompat.Builder summary = new NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_notification_small)
+                    .setSmallIcon(R.drawable.ic_stat_logo)
                     .setColor(ContextCompat.getColor(this, R.color.my_primary))
                     .setContentTitle(title)
                     .setContentText(getString(R.string.notification_group_summary))

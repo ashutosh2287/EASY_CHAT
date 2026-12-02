@@ -4,6 +4,8 @@
     <!-- Indigo -->
     <color name="indigo_primary">#A5B4FC</color>
     <color name="indigo_on_primary">#1E1B4B</color>
+    <!-- Splash mark: white on dark bg (overrides light-mode indigo). -->
+    <color name="splash_mark">#FFFFFF</color>
     <color name="indigo_primary_container">#3730A3</color>
     <color name="indigo_on_primary_container">#F1F2FF</color>
     <color name="indigo_secondary">#C4B5FD</color>

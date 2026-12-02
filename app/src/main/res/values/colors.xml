@@ -4,6 +4,8 @@
     <!-- Indigo (default) -->
     <color name="indigo_primary">#4F46E5</color>
     <color name="indigo_on_primary">#FFFFFF</color>
+    <!-- Splash mark: indigo on light bg, white on dark bg (defined per qualifier). -->
+    <color name="splash_mark">@color/indigo_primary</color>
     <color name="indigo_primary_container">#E0E7FF</color>
     <color name="indigo_on_primary_container">#1E1B4B</color>
     <color name="indigo_secondary">#7C3AED</color>
