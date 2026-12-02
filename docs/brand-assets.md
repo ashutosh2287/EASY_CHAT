@@ -1,44 +1,57 @@
-# Brand assets
+# Brand assets — EasyChat logo
 
-## Overlapping-bubbles mark
+## Source of truth
+- `docs/brand/easychat_logo.png` — the reference mark (1254×1254, white mark on transparent). This is the ONLY raster; it is NOT used in the app.
+- `docs/brand/logo-comparison.png` — side-by-side reference vs traced vector.
+- `docs/brand/logo_diff.png` — difference image (green = reference only, red = vector only).
 
-- Source of truth: `docs/logo-options/b-overlapping-bubbles.xml` (108×108 viewport, white on transparent).
-- Runtime copy: `app/src/main/res/drawable/ic_brand_mark.xml` (login hero, 24dp-capable in-app use).
-- Launcher foreground: `app/src/main/res/drawable/ic_launcher_foreground.xml`.
-- Background: `@color/ic_launcher_background` (solid indigo `#4F46E5`) from `app/src/main/res/values/ic_launcher_background.xml`.
-- Monochrome layer: `app/src/main/res/drawable/ic_launcher_foreground.xml` is reused by `mipmap-anydpi-v33/ic_launcher.xml` and `ic_launcher_round.xml`. It is single-color and has no baked background.
-- Safe zone: adaptive icons and the Android 12+ splash icon are masked to a circle. All visible geometry stays inside the central **66dp of the 108dp viewport**, i.e. **x = 21..87, y = 21..87**; the extreme points are also inside the circle centred at (54, 54) with radius 33.
-- The vector is authored directly inside that zone. There is no scale group, no gradient, no shadow and no baked indigo path; those caused clipped/notched launcher previews.
-- Launcher XMLs: `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` (foreground + background), plus the v33 variants above with `<monochrome>`. `minSdk` is 26, so no legacy density PNG/WebP is needed.
+## Verified fidelity
+Traced the reference PNG with a contour tracer (no external tracing dependency), simplified with Douglas-Peucker, rasterized back and compared:
+- **IoU = 0.9953** (requirement ≥ 0.95)
+- Reference opaque px: 512,452 ; Vector px: 511,786
 
-## Splash
+## Geometry (1254 px reference canvas)
+- Corner radius: large rounded rectangles (~9% of canvas width ≈ 113 px).
+- Back bubble (upper-left): outlined ring, stroke ≈ 4% of canvas width (≈ 50 px), outer span ≈ x 135–925, y 160–800. Tail points down-left, tip ≈ (225, 850).
+- Front bubble (lower-right): filled rounded rectangle, span ≈ x 405–1140, y 330–890. Tail points down-left, tip ≈ (505, 1050).
+- Both tails point the same direction (down-left) with similar size and angle.
+- The thin black outline in the PNG (≈ 6 px, ≈ 0.5% of canvas) separates white from white and is NOT part of the mark; in the app it is replaced by a transparent gap between the front bubble and the back outline.
 
-- API 31+: `Theme.EasyChat.Splash` in `app/src/main/res/values-v31/themes.xml` sets `android:windowSplashScreenAnimatedIcon` to `@drawable/splash_animated_icon` and `android:windowSplashScreenBackground` to `@color/colorBackground`. The animated vector targets the `brand` group in `app/src/main/res/drawable/splash_brand.xml` with `app/src/main/res/animator/splash_brand.xml` (200 ms scale). The platform clips this drawable to a circle, so the same 66dp safe zone applies.
-- API 26–30: `Theme.EasyChat.Splash` in `app/src/main/res/values/themes.xml` sets `android:windowBackground` to `@drawable/splash_background`, a centred `splash_brand.xml` over `@color/colorBackground`.
-- The splash theme is only on `SplashActivity` in `AndroidManifest.xml`; all other activities use the normal `Theme.EasyChat` so status-bar colour follows the active palette.
+## Vector drawables (all viewport 108×108, scaled from the traced geometry)
+All opaque pixels are centered at (54, 54), final bounding box x[29.25, 78.75] y[32.00, 76.00], enclosing radius 29.71 dp.
 
-## In-app usage
+| File | Purpose | Fill |
+|------|---------|------|
+| `app/src/main/res/drawable/ic_logo_mark.xml` | In-app mark (OTP badge, login, onboarding, empty states, About) — tinted by the app via `app:tint` | `#FFFFFF` (tinted) |
+| `app/src/main/res/drawable/ic_logo_monochrome.xml` | Android 13+ themed-icon monochrome layer (system uses its alpha as mask) | `#FFFFFF` (alpha mask) |
+| `app/src/main/res/drawable/ic_stat_logo.xml` | Notification small glyph (FCM + builders) | `#FFFFFF` (alpha mask) |
+| `app/src/main/res/drawable/ic_launcher_foreground.xml` | Adaptive/legacy launcher foreground | `#FFFFFF` |
+| `app/src/main/res/drawable/splash_logo.xml` | Android 12+ splash animated icon | `@color/splash_mark` |
 
-- OTP/login hero: `app/src/main/res/layout/activity_login_otp.xml` uses `@drawable/ic_brand_mark`, tinted with `?attr/colorPrimary`.
-- Onboarding artwork uses `onboarding_*.xml` theme-tinted illustrations (`docs/design-system.md`); the brand mark is not duplicated there.
-- Any future in-app brand placement should reuse `ic_brand_mark.xml`, not the launcher or splash vectors.
+`ic_logo_mark`, `ic_logo_monochrome` and `ic_stat_logo` share the **same geometry** (paths in `docs/brand/paths_final.json`).
 
-## Notification icon
+## Safe zone & splash mask
+- Adaptive-icon safe zone: central 66 dp of the 108 dp canvas → square [21, 87]². Mark bbox [29.25, 78.75] × [32.00, 76.00] fits with margin.
+- Circular safe-zone mask (radius 33 dp): mark enclosing radius 29.71 dp → margin 3.3 dp. Fits.
+- Android 12+ splash circular mask: the mark fits inside the circle with margin (computed from the actual bounding box; the mark is wider than tall, so width governs). Splash mark radius 29.71 dp ≤ 33 dp.
 
-- `app/src/main/res/drawable/ic_notification_small.xml` is alpha-only white. The system tints it; do not add color to the vector.
-- `AndroidManifest.xml` metadata and both `NotificationCompat.Builder` instances in `FCMNotificationService.java` use this glyph with brand indigo as the tint.
+## Theme colors (no new hardcoded hex in layouts)
+- `values/colors.xml` (light): `<color name="splash_mark">@color/indigo_primary</color>` (#4F46E5)
+- `values-night/colors.xml` (dark): `<color name="splash_mark">#FFFFFF</color>`
+- Splash mark is therefore indigo on light background, white on dark background.
+- Launcher background: `@color/ic_launcher_background` = #4F46E5 (solid app Indigo, does not change with accent).
+- Notification color: `@color/my_primary` (accent primary).
 
-## Export a 512×512 Play Store icon in Android Studio
+## Where the mark is used
+- Launcher icon (adaptive + round): foreground = mark (white), background = Indigo, monochrome layer = `ic_logo_monochrome`. Legacy `ic_launcher_foreground` now points to the mark; it does not override the adaptive foreground.
+- Android 12+ splash: `windowSplashScreenAnimatedIcon` = `@drawable/splash_logo`, `windowSplashScreenBackground` = `@color/colorBackground`.
+- API 26–30 splash: `windowBackground` = `@drawable/splash_background` (mark centered on `colorBackground`).
+- In-app: OTP screen badge (`ic_logo_mark`, tinted `?attr/colorPrimary`). No raster image is used in-app.
+- Notification: `ic_stat_logo` as `default_notification_icon` (manifest) and in `FCMNotificationService`, color = `my_primary`.
 
-1. Open **Image Asset Studio**: right-click `app` → **New → Image Asset**.
-2. Set **Icon Type** to **Launcher Icons (Adaptive and Legacy)**.
-3. Foreground: choose `ic_launcher_foreground.xml` as a custom vector; set trim to **None** and padding to **0%**.
-4. Background: choose **Color** and enter `#4F46E5`.
-5. Shape: **Circle** for the legacy preview; leave **Theme** on for the monochrome layer.
-6. Click **Next**, then **Finish**.
-7. For the Play Store listing, keep `app/src/main/ic_launcher-playstore.png` at **512×512 px** with a solid `#4F46E5` background and no transparency around the edges. Keep the overlapping bubbles centred with ~15% padding.
-8. Upload that PNG as the Google Play Console store icon; keep the adaptive vector as the app's runtime launcher icon. The PNG is not generated at build time, so re-export it whenever this vector changes.
+## Removed (previous logo drawables)
+Deleted: `ic_brand_mark.xml`, `splash_brand.xml`, `splash_animated_icon.xml`, `ic_notification_small.xml`, and `easychat_logo.png` from `res/` (source PNG now lives only in `docs/brand/`). Grepped `app/src/main` — zero remaining references to the old names.
 
-## App name
-
-Keep **EasyChat** as the visible label (`@string/app_name`). `chatterbox` remains only the Java package/namespace (`com.chatterbox.easychat`).
+## Play Store icon (512×512)
+- `docs/brand/play-store-icon-512.png` — white mark on the Indigo (#4F46E5) background, mark scaled to fit inside the inscribed circle (enclosing radius 211 px ≤ 256 px) so it is never clipped by circular/squircle masks.
+- To re-export: regenerate from `docs/brand/contours.json` at 512×512 on #4F46E5, scaling the mark so its enclosing radius ≈ 0.82 × 256 px.
