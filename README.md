@@ -54,9 +54,10 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 
 | Feature | Description |
 |---------|-------------|
-| Phone OTP sign-in | `LoginPhoneNumberActivity` + `LoginOtpActivity` use Firebase Phone Authentication with a 60-second resend timer. `LoginOtpViewModel` holds OTP state. |
+| Phone OTP sign-in | `LoginPhoneNumberActivity` collects a themed phone number, `LoginOtpActivity` verifies with a 6-box OTP input, and `LoginUsernameActivity` completes setup. `LoginOtpViewModel` holds OTP state; a 60-second resend timer is shown. |
+| Login UI | Auth screens share edge-to-edge insets, 24dp side margins, a centered 420dp content column, and `adjustResize` keyboard handling. The phone field uses theme-aware CountryCodePicker colors and a single outlined row; OTP uses one hidden input with six display boxes for typing, paste, autofill and TalkBack. |
 | E.164 normalization | `PhoneNumberUtil.normalizeToE164(...)` normalizes the entered phone number before auth. |
-| Username setup | `LoginUsernameActivity` enforces a minimum of 3 characters. |
+| Username setup | `LoginUsernameActivity` uses a compact outlined field with external helper/counter text and enforces a 3–20 character username. |
 | Username search | `SearchUserActivity` performs debounced, case-insensitive prefix search on `usernameLower` (`SEARCH_MIN_LENGTH = 3`, `SEARCH_LIMIT = 20`) with a read-only fallback scan for legacy accounts that lack `usernameLower`. |
 | Profile editing | The Profile tab shows the avatar, username and phone, plus a Username row and Settings row. `ProfileFragment` updates the username and the avatar badge uploads a profile picture to Firebase Storage. |
 | Profile picture viewer | `ProfilePicViewActivity` shows a full-screen image. |
@@ -152,8 +153,8 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 |---------|-------------|
 | Bottom navigation | `MainActivity` hosts Chat and Profile tabs; icons are vertically centered, equal-sized, and keep purple selected/unselected colors in a 64dp bar. Archived is a Chats toolbar state, not a third tab. |
 | Theme & accents | `ThemeManager` persists `system` / `light` / `dark` and six accents: Indigo, Violet, Azure, Teal, Rose, Forest. `BaseActivity` applies them before `super.onCreate()` to avoid a flash. |
-| Material 3 + edge-to-edge | `Theme.Material3.DayNight.NoActionBar`, RTL support, dark theme, rounded avatars/cards, and purple/lavender accents. `BaseActivity` owns insets once: toolbar gets top inset, bottom bar gets bottom inset, root/pager stay full width except for cutouts. |
-| Brand assets | The overlapping-bubbles mark is authored inside the central 66dp of the 108dp adaptive-icon viewport. Launcher, monochrome, splash and notification vectors share the same geometry; see [brand assets](docs/brand-assets.md). |
+| Material 3 + edge-to-edge | `Theme.Material3.DayNight.NoActionBar`, RTL support, dark theme, rounded avatars/cards, and purple/lavender accents. `BaseActivity` owns insets once: toolbar gets top inset, bottom bar gets bottom inset, root/pager stay full width except for cutouts. Auth screens use the same inset owner through `R.id.auth_content`. |
+| Brand assets | The two-overlapping-bubbles mark is authored inside the central 66dp of the 108dp adaptive-icon viewport with matched tails and a clear overlap gap. Launcher, monochrome, splash, OTP badge and notification vectors use the same mark; see [brand assets](docs/brand-assets.md). |
 | FCM receive & deep link | Channel `easychat_chat_channel`; data-only payloads are parsed by `FcmNotificationPayload`. Taps open `SplashActivity` with `userId` (1:1) or `EXTRA_GROUP_ID` / `EXTRA_GROUP_NAME` (group), then route to the matching chat. New tokens update `users/{uid}.fcmToken`; logout deletes it. |
 | Conversation grouping | Notifications are stacked by `chatroom:<id>` or `group:<id>` with a summary notification; the same conversation open in `ChatActivity` suppresses duplicate display via `ChatForegroundTracker`. |
 | Notification settings | Settings → Notifications row opens the system app notification settings; message-preview and link-preview toggles are controlled separately. |
