@@ -33,6 +33,9 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />
+        <activity
+            android:name=".StarredMessagesActivity"
+            android:exported="false" />
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
@@ -47,6 +50,9 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".StatusViewerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".StatusComposerActivity"
             android:exported="false" />
         <activity
             android:name=".SearchUserActivity"

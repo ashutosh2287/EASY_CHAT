@@ -119,6 +119,19 @@ public final class AvatarView extends FrameLayout {
         }
     }
 
+    /** Loads a direct image URL (e.g. a status thumb download URL). */
+    public void setImageUrl(String url) {
+        String requestKey = "url:" + (url == null ? "" : url);
+        int requestGeneration = begin(requestKey);
+        applyTone(0);
+        setDescription(null);
+        initialsView.setVisibility(View.GONE);
+        groupIconView.setVisibility(View.GONE);
+        if (url != null && !url.isEmpty()) {
+            loadImage(url, requestGeneration, requestKey);
+        }
+    }
+
     public void clear() {
         begin("");
         applyTone(0);
@@ -126,6 +139,14 @@ public final class AvatarView extends FrameLayout {
         initialsView.setText("?");
         initialsView.setVisibility(View.VISIBLE);
         groupIconView.setVisibility(View.GONE);
+    }
+
+    public void setSharedElementTransitionName(String transitionName) {
+        imageView.setTransitionName(transitionName);
+    }
+
+    public View sharedElementView() {
+        return imageView;
     }
 
     /** Material Chip cannot host a view, so bind its icon through this component instead. */

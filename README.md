@@ -1,6 +1,6 @@
 # EasyChat
 
-EasyChat is an Android messaging app built with **Java**, **Android Views**, and **Firebase**. It supports phone OTP sign-in, 1-to-1 and group messaging with photos, voice clips, and privacy-first sender-only link previews, server-sent FCM pushes with conversation grouping, contact details with privacy-scoped phone display, 24-hour text statuses, in-chat search, chat pin/archive/mute, theming, and Firestore/Storage security rules with automated tests.
+EasyChat is an Android messaging app built with **Java**, **Android Views**, and **Firebase**. It supports phone OTP sign-in, 1-to-1 and group messaging with photos, voice clips, and privacy-first sender-only link previews, server-sent FCM pushes with conversation grouping, contact details with privacy-scoped phone display, 24-hour statuses (text and images), in-chat search, chat pin/archive/mute, theming, and Firestore/Storage security rules with automated tests.
 
 ---
 
@@ -141,11 +141,12 @@ The app uses Firestore listeners for live chat/group data, Firestore `users/{uid
 
 | Feature | Description |
 |---------|-------------|
-| Text-only statuses | `StatusComposerDialog` posts up to 500 characters to `statuses/{ownerId}/items/{statusId}`. |
+| Text and image statuses | `StatusComposerActivity` posts up to 500 characters of text, or a photo with optional caption, to `statuses/{ownerId}/items/{statusId}`. Images upload as `{statusId}.jpg` plus a `{statusId}_thumb.jpg` under `statusMedia/{ownerId}/`. |
 | 24-hour lifetime | `expiresAt` is exactly 24 hours after `createdAt`. |
 | Contact-only visibility | Reads are scoped to contacts resolved from existing chatrooms; rules also deny a viewer who was blocked by the status owner. A blocked viewer gets "no status" silently, with no toast or "blocked" label. |
 | Viewer | `StatusViewerActivity` has 5-second auto-advance, tap/swipe navigation, progress UI, viewed markers, own-status deletion, and reply-in-chat prefill. |
 | Theme tokens | Backgrounds use `surface`, `primaryContainer`, or `secondaryContainer` tokens, not stored hex colors. |
+| Missing kind defaults to text | Legacy documents without a `kind` field load and render as text statuses. |
 
 ### UI, notifications & integrity
 
@@ -285,8 +286,8 @@ EasyChat/
 │       │   │   ├── GroupInfoActivity.java
 │       │   │   ├── SearchUserActivity.java
 │       │   │   ├── SearchInChatActivity.java
-│       │   │   ├── StatusComposerDialog.java
-│       │   │   ├── StatusViewerActivity.java
+│       │   │   ├── StatusComposerActivity.java
+│   │   │   ├── StatusViewerActivity.java
 │       │   │   ├── ProfilePicViewActivity.java
 │       │   │   ├── FCMNotificationService.java
 │       │   │   ├── adapter/              # 8 RecyclerView adapters
@@ -303,10 +304,15 @@ EasyChat/
 │   ├── storage.rules.test.js            # photo and .m4a upload rules
 │   └── user-search.test.js              # 9 search tests
 ├── functions/
-│   ├── index.js                         # onDocumentCreated FCM triggers
+│   ├── index.js                         # onDocumentCreated FCM triggers + onSchedule expiry cleanup
 │   ├── src/notificationLogic.js         # pure recipient/payload decisions
+│   ├── src/deleteAccountLogic.js        # pure account-anonymization helpers
+│   ├── src/avatarAccessLogic.js         # pure avatarAccess allowed-Uids helpers
+│   ├── src/statusExpiryLogic.js         # pure expiry-cleanup decisions (isExpired, buildDeletePlan, chunk)
 │   ├── test/notificationLogic.test.js   # 15 node:test tests
 │   ├── test/deleteAccountLogic.test.js  # 8 node:test tests
+│   ├── test/avatarAccessLogic.test.js   # avatarAccess pure-helper tests
+│   ├── test/statusExpiryLogic.test.js   # 10 node:test tests for expiry logic
 │   ├── package.json                     # Node 20, firebase-admin/functions only
 │   └── .gitignore
 ├── scripts/
@@ -394,9 +400,9 @@ ChatActivity 1:1 toolbar search icon
 ### Post a status
 
 ```text
-StatusComposerDialog
-  → StatusRepository.createStatus(...)
-  → statuses/{ownerId}/items/{statusId}
+StatusComposerActivity
+  → StatusRepository.postStatus(...) or postStatusImage(...)
+  → statuses/{ownerId}/items/{statusId} (+ statusMedia/{ownerId}/* files)
   → StatusAdapter on Chats tab
   → StatusViewerActivity (auto-advance, viewed marker, delete own, reply prefill)
 ```
@@ -432,7 +438,7 @@ SplashActivity (LAUNCHER, exported)
 ├── [Logged In] → MainActivity
 │   ├── Bottom nav: Chats → ChatFragment
 │   │   ├── Archived → toolbar title/back; hides tray, search, chips and FAB
-│   │   ├── Status tray → StatusComposerDialog / StatusViewerActivity
+│   │   ├── Status tray → StatusComposerActivity / StatusViewerActivity
 │   │   ├── 1:1 row → ChatActivity
 │   │   └── group row → ChatActivity (group mode)
 │   ├── Bottom nav: Profile → ProfileFragment
@@ -609,12 +615,17 @@ Group messages are immutable except reactions and sender tombstones in v1.
 |-------|------|-------|
 | `statusId` | String | `@DocumentId` |
 | `ownerId` | String | Author UID |
-| `kind` | String | `text` |
-| `text` | String | Non-blank, max 500 |
-| `backgroundToken` | String | `surface`, `primaryContainer`, `secondaryContainer` |
+| `kind` | String | `text` or `image`; missing defaults to `text` |
+| `text` | String | Non-blank, max 500 (text kind only) |
+| `backgroundToken` | String | `surface`, `primaryContainer`, `secondaryContainer` (text kind only) |
+| `imagePath` / `thumbPath` | String | `statusMedia/{ownerId}/{statusId}.jpg` and `_thumb.jpg` (image kind only) |
+| `width` / `height` | Integer | 1–1600 (image kind only) |
+| `caption` | String | Optional, max 200 (image kind only) |
 | `createdAt` / `expiresAt` | Timestamp | `expiresAt = createdAt + 24h` |
 
 Views are stored at `statuses/{ownerId}/items/{statusId}/views/{viewerId}` with `viewerId` and `seenAt`.
+
+Key whitelists are strict per kind: text allows `ownerId`, `kind`, `text`, `backgroundToken`, `createdAt`, `expiresAt`; image allows `ownerId`, `kind`, `imagePath`, `thumbPath`, `width`, `height`, `caption`, `createdAt`, `expiresAt`.
 
 ### UI-only models
 
@@ -655,10 +666,14 @@ Firebase Storage
 ├── profilePics/default_profile_pic.png   # public read, no write
 ├── profilePics/{userId}.jpg              # authenticated read, owner write,
 │                                         # < 5 MiB, contentType image/*
-└── chatMedia/{conversationId}/
-    ├── {messageId}.jpg                   # participant/member read and write
-    ├── {messageId}_thumb.jpg             # senderId metadata must equal auth.uid
-    └── {messageId}.m4a                   # audio/*, < 3 MiB, senderId metadata
+├── chatMedia/{conversationId}/
+│   ├── {messageId}.jpg                   # participant/member read and write
+│   ├── {messageId}_thumb.jpg             # senderId metadata must equal auth.uid
+│   └── {messageId}.m4a                   # audio/*, < 3 MiB, senderId metadata
+├── statusMedia/{ownerId}/
+│   ├── {statusId}.jpg                    # owner write only, image/*, < 1 MiB
+│   └── {statusId}_thumb.jpg              # owner write only, image/*, < 100 KiB,
+│                                         # ownerId metadata must equal auth.uid
 ```
 
 ### Firestore rules summary (`app/firestore.rules`)
@@ -671,13 +686,14 @@ Firebase Storage
 | 1:1 messages | Parent membership required. Create requires `senderId == auth.uid`, non-null timestamp, and a strict text (`message` ≤ 5000, optional bounded HTTPS `linkPreview`), image (paths tied to the message id, 1–1600 dimensions, caption ≤ 1000), or voice (`.m4a` path tied to the message id, `durationMs` 1–300000) shape. Only the original sender may edit text, and only `message` / `editedAt`. Either participant may hard-delete for whole-conversation cleanup. A sender may tombstone a message within two days; content fields are removed, other members are denied, and tombstones cannot receive reactions. |
 | Groups | Read only for members. Create validates name 1–40, 2–50 members, creator admin/member, admins subset of members, timestamps, and last-message fields. Updates are limited to admin edit, member leave, last-message refresh, or a member writing only their own `lastRead` / `clearedAt` key with a server timestamp. Delete is false. |
 | Group messages | Members only. Strict text (≤ 5000, optional bounded HTTPS `linkPreview`), image (deterministic paths, caption ≤ 1000), voice (`.m4a` path, `durationMs` 1–300000), and system shapes. No client edit or hard delete; a sender may tombstone within two days, with content stripped and a server timestamp, and tombstones cannot receive reactions. |
-| Statuses | Owner or 1-to-1 chat contact may read; owner-only create/delete; strict key/type/token/24h expiry validation. Views are viewer-only writes and readable only by owner or that viewer. |
+| Statuses | Owner or 1-to-1 chat contact may read; owner-only create/delete; strict per-kind key whitelist (text vs image), exact `expiresAt = createdAt + 24h`, image dimensions 1–1600, caption ≤ 200, imagePath/thumbPath must equal `statusMedia/{ownerId}/{statusId}.jpg` / `_thumb.jpg`. Views are viewer-only writes and readable only by owner or that viewer. |
 
 ### Storage rules summary (`app/storage.rules`)
 
 - Default avatar is public-read and immutable.
 - User avatars are authenticated-read; only the owner can write, with `< 5 MiB` and `image/*` content type.
 - Chat media is readable only by 1:1 participants or group members. Photos require `image/*`, `< 5 MiB`, and message-style `.jpg`/`_thumb.jpg` names; voice clips require `audio/*`, `< 3 MiB`, and a message-style `.m4a` name. Both require `senderId == auth.uid` metadata and membership; delete is limited to the original uploader.
+- Status media is readable by the owner or a 1:1 contact not blocked; owner write only. Main file `{statusId}.jpg` is `image/*` < 1 MiB, thumb `{statusId}_thumb.jpg` is `image/*` < 100 KiB, both with `ownerId == auth.uid` metadata.
 - All other paths deny client reads and writes.
 - Profile-picture download URLs on user documents remain tokenized and cannot be revoked by Storage rules alone; chat messages store paths and resolve URLs at display time.
 
@@ -691,7 +707,8 @@ Firebase Storage
 | Payload | Data-only Android message with `type`, `senderId`, `senderName`, `chatroomId` or `groupId`, `groupName`, `bodyPreview` (max 100 characters), and `messageId`; `android.priority = high`. |
 | Privacy | `notifyPreview === false` produces `bodyPreview = "New message"` for that recipient only; missing field defaults to `true`. |
 | Sending | `sendEach` in batches of 500. Stale tokens are cleared only for `messaging/registration-token-not-registered` or `messaging/invalid-argument`, and only when the stored token still matches. |
-| Account deletion | Callable `deleteAccount` requires `request.auth` and an `auth_time` within 5 minutes. Admin SDK deletes private data and anonymizes shared messages, then deletes the Auth user last. Details in [the design doc](docs/ACCOUNT_DELETION.md). |
+| Account deletion | Callable `deleteAccount` requires `request.auth` and an `auth_time` within 5 minutes. Admin SDK deletes private data and anonymizes shared messages, removes the user's `statusMedia/{uid}/*` Storage files and status docs, then deletes the Auth user last. Details in [the design doc](docs/ACCOUNT_DELETION.md). |
+| Status expiry cleanup | `onSchedule` every 6 hours (`0 */6 * * *` UTC). Runs `collectionGroup("items")` where `expiresAt < now`, deletes each status doc, its `views/` subcollection, and both Storage files in batches of 450. |
 | Runtime | Node 20, plain JavaScript, only `firebase-admin` and `firebase-functions` runtime dependencies. Deploying requires a Blaze project; the assistant never deploys. |
 
 ---
@@ -710,7 +727,7 @@ Firebase Storage
 | `ChatroomResolver` | Pure, Firebase-free choice of which 1:1 room is authoritative for opening and list merging. |
 | `MessageRepository` | 1:1 message paging, live listener, bounded search, text/image/voice send with optional `linkPreview`, edit, sender tombstone, and hard delete for cleanup. |
 | `GroupRepository` | Groups and group messages, membership/admin changes, add/remove/leave, text/image/voice send with optional `linkPreview`, system messages, paging, sender tombstones, and per-member `clearedAt`. |
-| `StatusRepository` | Text statuses, contact-scoped reads, viewed markers, own deletion. |
+| `StatusRepository` | Text and image statuses, contact-scoped reads, viewed markers, own deletion. |
 
 ---
 
@@ -763,6 +780,11 @@ Firebase Storage
 | `VoiceRecorder` | Bounded AAC/m4a `MediaRecorder` wrapper with one-second minimum and five-minute cap. |
 | `VoiceUploader` | Deterministic `.m4a` upload with `audio/mp4` type and `senderId` metadata. |
 | `VoicePlaybackController` | One shared `MediaPlayer` with seek, 1x/1.5x/2x speed, audio focus, and noisy-output stop. |
+| `Motion` / `MotionTokens` | Animation gate (disabled when system animations are off or low-RAM) plus shared durations (120/180/250 ms) and interpolators. |
+
+### Motion
+
+EasyChat animates only `translation`, `scale`, `rotation`, and `alpha` via `ViewPropertyAnimator` — never layout-triggering properties inside RecyclerView items. A single `Motion.enabled(Context)` gate (returns `false` when the system animator scale is 0 or the device is low-RAM) skips all animation and applies end states instantly. Durations are centralized in `MotionTokens` (120/180/250 ms) with shared easing interpolators. Animations run only for live changes (incoming messages, reactions, swipe gestures), never for initial loads or history.
 
 ---
 
@@ -889,7 +911,7 @@ cd functions
 npm test
 ```
 
-Current suite: **23 tests** using Node's built-in `node:test`; no extra test dependency. Coverage includes sender/system skipping, blocked-sender suppression, 1:1 and group recipients, missing tokens, missing `notifyPreview`, 100-character truncation, `voice`/`audio` mapping to `Voice message`, preview masking, 500-message batching, stale-token error codes, and deletion/auth/message-anonymization helpers (stale `clearedAt` keys and tombstones staying deleted).
+Current suite: **42 tests** using Node's built-in `node:test`; no extra test dependency. Coverage includes sender/system skipping, blocked-sender suppression, 1:1 and group recipients, missing tokens, missing `notifyPreview`, 100-character truncation, `voice`/`audio` mapping to `Voice message`, preview masking, 500-message batching, stale-token error codes, deletion/auth/message-anonymization helpers (stale `clearedAt` keys and tombstones staying deleted), avatar access UID pairing, and status expiry logic (`isExpired`, `buildDeletePlan`, `chunk` batching).
 
 `firebase.json` declares the Functions emulator on port 5001, but current tests exercise the Firestore/Storage rules emulators and pure logic only; no Auth emulator is configured.
 
@@ -954,12 +976,11 @@ The first two support `--project`, `--service-account`, `--limit`, and local emu
 - **Push delivery is best-effort.** Function cold starts, FCM quotas, and device battery state can delay or drop notifications; there is no delivery receipt in v1.
 - **In-chat search is bounded.** It searches only the most recent `MessageRepository.PAGE_SIZE` (50) messages and filters client-side; it is not a full-history search.
 - **Phone display is intentionally narrow.** It requires an exact private document and an existing 1-to-1 chatroom; missing data shows `Not available`. Group membership does not grant phone access.
-- **Statuses are text-only.** No image/video statuses.
 - **Chat media is JPEG photos or AAC/m4a voice clips.** Photo Picker is used instead of a new camera permission flow; video and documents are not supported. Saving/sharing photos from the viewer requires API 29+. Photo compression targets < 1 MB; voice clips are capped at five minutes and 3 MiB.
 - **Group messages are immutable except reactions and sender tombstones.** No client edit or hard delete, and group deletion is disabled in v1; each member may write only their own reaction key, and only the sender may tombstone inside two days.
 - **Message actions ship Reply, reactions, Forward, and delete/clear in Stage 4.** Quote taps page up to 10 older 50-message pages before showing `Original message not available`; Forward copies text or photos to up to five 1:1/group conversations and marks copies with `forwarded: true`. Delete-for-everyone leaves a two-day sender-only tombstone; clear-for-me hides messages up to now on this account only. Message info with sent/seen or group `Read by` remains deferred to Stage 5.
 - **Privacy rules are deployed separately.** Stage 1 settings are enforced in Firestore/Storage rules; backfill legacy fields with `scripts/migrate_privacy.js` before tightening them. Avatar URLs are resolved in memory so Storage rules are checked, but a URL already handed to a client cannot be revoked, and `avatarAccess.allowedUids` must be kept in sync when contacts change. Blocks are enforced independently in Storage rules, so a stale allowed-UID entry cannot outlive a block.
-- **Account deletion preserves shared history.** Your own messages become “Account deleted”, but already-deleted messages stay tombstones; timestamps and room membership remain so other people do not lose conversations. Chat photos uploaded by you are not bulk-deleted; only the profile photo object is removed. The callable and `views` index must be deployed before the Settings → Account row works.
+- **Account deletion preserves shared history.** Your own messages become “Account deleted”, but already-deleted messages stay tombstones; timestamps and room membership remain so other people do not lose conversations. Your `statusMedia/{uid}/*` Storage files and `statuses/{uid}/items/*` docs are removed along with the profile photo object. The callable and `views` index must be deployed before the Settings → Account row works.
 - **Legal text is bundled in the app.** Updating policy/terms requires both the root Markdown files and the matching asset files, then a new release.
 - **Not implemented:** voice/video calls, wallpaper, and media galleries or document browsing. Link cards open in the browser via `ACTION_VIEW`; there is no in-app browser.
 - **Chat deletion is batched client-side.** It reads message IDs and deletes in batches of up to 450 writes; very large conversations should move to a recursive Cloud Function.
@@ -985,6 +1006,116 @@ The first two support `--project`, `--service-account`, `--limit`, and local emu
 3. Cancel the biometric/prompt; confirm the blank locked screen appears and a tap re-prompts, then reject until lockout shows the too-many-attempts message.
 4. Tap a notification while locked; confirm the app opens to the lock screen and the target chat is reached only after unlock.
 5. On a device with no screen lock, try to enable App lock; confirm it stays off and the Settings guidance appears.
+
+---
+
+## Release
+
+### Version 1.4.0 (2026-12-06)
+
+**New Features**
+- Disappearing Messages (24 h / 7 d / 90 d) — room-level setting, system message on change, Cloud Function sets `expireAt`, client hides expired messages
+- Starred Messages — long-press to star/unstar, dedicated Starred screen with quote-jump
+- Drafts — per-conversation local persistence, 5000-char cap, 30-day expiry, shown in Chats list
+- Media Gallery — Photos (3-col grid), Voice (list with duration), Links (preview cards) in Contact/Group Info
+- Status Reactions — 6 emoji row in viewer, owner sees reactions in Viewers sheet
+- Message Info bottom sheet — 1:1 shows Sent/Seen; groups show Read By list with timestamps
+- Disappearing Messages UI — timer icon in header, banner under header showing who turned it on
+- Disappearing Messages UI — timer icon in header, banner, system message on change
+
+**Improvements**
+- Status reactions (6 emoji) with viewer sheet
+- Media Gallery tabs in Contact/Group Info
+- Drafts auto-save with 30-day expiry
+- Starred messages with quote-jump
+- Disappearing messages timer icon + banner
+- Message Info bottom sheet with seen/read-by
+
+**Bug Fixes**
+- Status viewer swipe-down dismiss
+- Reaction chips pop animation
+- Send button scale + icon cross-fade
+- Reply bar + scroll-to-bottom animations
+- Upload progress uses `setProgress` only
+
+**Limitations**
+- No end-to-end encryption (server processes for push, search, link previews)
+- No multi-device sync for drafts/starred (local-only)
+- Group delete not implemented
+- No message translation
+- No desktop/web client
+- No video messages
+- No message scheduling
+- No backup/restore (except Google Drive backup for app data)
+
+**Known Issues**
+- Status viewer swipe-down may conflict with system back gesture on some devices
+- Group poll votes not persisted across app restarts if app killed mid-vote
+- Link preview imageUrl not always fetched (sender-side only, depends on OG tags)
+- Disappearing messages expiry may lag up to 6 hours (scheduled function runs every 6h)
+- Starred messages screen not paginated (loads all 30 at once)
+
+### Test Counts
+| Suite | Tests | Pass Rate |
+|-------|-------|-----------|
+| JVM Unit Tests | 350 | 100% |
+| Firestore Rules Tests | 165 | 100% |
+| Storage Rules Tests | 28 | 100% |
+| Functions Tests (Node) | 43 | 100% |
+| **Total** | **586** | **100%** |
+
+### Deploy Order
+```bash
+# 1. Firestore rules + indexes (must be first — rules gate all other writes)
+firebase deploy --only firestore:rules,firestore:indexes --project easychat-backend-6d90c
+
+# 2. Storage rules
+firebase deploy --only storage --project easychat-backend-6d90c
+
+# 3. Cloud Functions (must be after rules — functions write to Firestore/Storage)
+firebase deploy --only functions --project easychat-backend-6d90c
+
+# 4. Build & upload AAB
+./gradlew bundleRelease --offline
+# Upload app/build/outputs/bundle/release/app-release.aab to Play Console
+
+# 5. Verify
+firebase functions:list --project easychat-backend-6d90c
+firebase firestore:indexes --project easychat-backend-6d90c
+firebase firestore:rules:get --project easychat-backend-6d90c
+```
+
+### Release Section
+**v1.4.0 — 2026-12-06**
+
+**Features**
+- Disappearing Messages (24h / 7d / 90d) with timer icon, banner, system message
+- Starred Messages with quote-jump
+- Drafts (local, 5000 chars, 30-day expiry)
+- Media Gallery (Photos/Voice/Links) in Contact/Group Info
+- Status Reactions (6 emoji) + Viewers sheet
+- Message Info bottom sheet (Sent/Seen, Read By)
+- Disappearing Messages UI (timer icon, banner, system message)
+
+**Bug Fixes**
+- Status viewer swipe-down dismiss
+- Reaction chips pop animation
+- Send button scale + icon cross-fade
+- Reply bar + scroll-to-bottom animations
+- Upload progress uses `setProgress` only
+
+**Test Results**
+- JVM Unit Tests: 350 pass
+- Firestore Rules Tests: 165 pass
+- Storage Rules Tests: 28 pass
+- Functions Tests: 43 pass
+- **Total: 586 tests pass**
+
+**Deploy Order**
+1. `firebase deploy --only firestore:rules,firestore:indexes`
+2. `firebase deploy --only storage`
+3. `firebase deploy --only functions`
+4. `./gradlew bundleRelease --offline` → upload AAB to Play Console
 
 ---
 

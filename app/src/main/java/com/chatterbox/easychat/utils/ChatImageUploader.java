@@ -26,11 +26,21 @@ public class ChatImageUploader {
     /** Both paths are deterministic, so a retry safely overwrites a partial upload. */
     public void upload(String fullPath, String thumbPath, byte[] full, byte[] thumbnail,
                        String senderId, Callback callback) {
+        upload(fullPath, thumbPath, full, thumbnail, senderId, "senderId", callback);
+    }
+
+    /**
+     * Uploads the full image and thumbnail with custom metadata; supports cancel.
+     * @param metadataKey the Firestore/Storage metadata field name ("senderId" for chat,
+     *                    "ownerId" for status media)
+     */
+    public void upload(String fullPath, String thumbPath, byte[] full, byte[] thumbnail,
+                       String senderId, String metadataKey, Callback callback) {
         cancel(fullPath);
 
         StorageMetadata metadata = new StorageMetadata.Builder()
                 .setContentType("image/jpeg")
-                .setCustomMetadata("senderId", senderId)
+                .setCustomMetadata(metadataKey, senderId)
                 .build();
         StorageReference storage = FirebaseStorage.getInstance().getReference();
         UploadTask fullTask = storage.child(fullPath).putBytes(full, metadata);

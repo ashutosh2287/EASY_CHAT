@@ -25,6 +25,7 @@ public class ChatroomModel {
     private Map<String, Long> unreadCounts;   // uid -> unread message count
     private Map<String, Timestamp> lastRead;   // uid -> last read timestamp (read receipts)
     private Map<String, Timestamp> clearedAt;  // uid -> clear-chat cutoff for that user
+    private Long disappearAfterSec;            // 0, 86400, 604800, 7776000; null = 0 (off)
 
     public ChatroomModel() {
     }
@@ -81,6 +82,7 @@ public class ChatroomModel {
         model.setUnreadCounts(asLongMap(data.get("unreadCounts")));
         model.setLastRead(asTimestampMap(data.get("lastRead")));
         model.setClearedAt(asTimestampMap(data.get("clearedAt")));
+        model.setDisappearAfterSec(asLong(data.get("disappearAfterSec")));
         return model;
     }
 
@@ -229,6 +231,25 @@ public class ChatroomModel {
         return clearedAt.get(userId);
     }
 
+    public Long getDisappearAfterSec() {
+        return disappearAfterSec;
+    }
+
+    public void setDisappearAfterSec(Long disappearAfterSec) {
+        if (disappearAfterSec != null && !DisappearDurations.isAllowed(disappearAfterSec)) {
+            throw new IllegalArgumentException("Invalid disappearAfterSec value");
+        }
+        this.disappearAfterSec = disappearAfterSec;
+    }
+
+    public long getDisappearAfterSecOrDefault() {
+        return disappearAfterSec != null ? disappearAfterSec : DisappearDurations.OFF;
+    }
+
+    public boolean hasDisappearingMessagesEnabled() {
+        return getDisappearAfterSecOrDefault() > 0;
+    }
+
     public boolean hasOtherUserMetadata(String userId) {
         return userId != null && otherUserNames != null
                 && otherUserNames.containsKey(userId)
@@ -270,7 +291,6 @@ public class ChatroomModel {
         return null;
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, String> asStringMap(Object value) {
         Map<String, String> result = new HashMap<>();
         if (!(value instanceof Map)) {
@@ -283,6 +303,20 @@ public class ChatroomModel {
             }
         }
         return result;
+    }
+
+    private static Long asLong(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String) {
+            try {
+                return Long.parseLong((String) value);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

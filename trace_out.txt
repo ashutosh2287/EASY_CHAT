@@ -1,0 +1,11 @@
+C:\Users\anand\AndroidStudioProjects\EasyChat\trace_logo.py:37: RuntimeWarning: overflow encountered in scalar subtract
+  t=0.5 if va==vb else (0.5-va)/(vb-va)
+opaque px 512452
+raw boundary pts 6860
+deduped 6772
+contours 2 [4156, 2539]
+simplified [123, 56]
+wrote traced.svg paths= 2
+IOU=0.9953  mark_px=512452 vec_px=511786
+saved logo_diff.png (green=ref-only, red=vec-only)
+saved logo-comparison.png

@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.chatterbox.easychat.model.ChatroomModel;
 import com.chatterbox.easychat.model.StatusItem;
+import com.chatterbox.easychat.model.StatusReaction;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.Timestamp;
@@ -90,6 +91,35 @@ public class StatusRepository {
         return items(ownerId).add(data);
     }
 
+    /** Posts an image status owned by the signed-in user, expiring exactly 24 hours later. */
+    public Task<Void> postStatusImage(String statusId, String imagePath,
+                                                   String thumbPath, int width, int height,
+                                                   String caption) {
+        String ownerId = currentUserId();
+        if (ownerId == null) {
+            return Tasks.forException(new IllegalStateException("Not signed in"));
+        }
+        if (!StatusItem.isValidImageStatus(imagePath, thumbPath, width, height, caption,
+                ownerId, statusId)) {
+            return Tasks.forException(new IllegalArgumentException("Invalid image status"));
+        }
+
+        long now = System.currentTimeMillis();
+        Map<String, Object> data = new HashMap<>();
+        data.put("ownerId", ownerId);
+        data.put("kind", StatusItem.KIND_IMAGE);
+        data.put("imagePath", imagePath);
+        data.put("thumbPath", thumbPath);
+        data.put("width", width);
+        data.put("height", height);
+        if (caption != null) {
+            data.put("caption", caption);
+        }
+        data.put("createdAt", new Timestamp(new Date(now)));
+        data.put("expiresAt", new Timestamp(new Date(StatusItem.expiryFor(now))));
+        return items(ownerId).document(statusId).set(data);
+    }
+
     /** Owners may remove their own status; nobody else has a client write path. */
     public Task<Void> deleteStatus(String statusId) {
         String ownerId = currentUserId();
@@ -130,6 +160,49 @@ public class StatusRepository {
         data.put("viewerId", viewerId);
         data.put("seenAt", new Timestamp(new Date()));
         return viewRef(ownerId, statusId, viewerId).set(data);
+    }
+
+    /** Gets the viewer's reaction for a status (if any). */
+    public Task<StatusReaction> getReaction(String ownerId, String statusId) {
+        String viewerId = currentUserId();
+        if (viewerId == null || ownerId == null || statusId == null) {
+            return Tasks.forException(new IllegalStateException("Not signed in"));
+        }
+        return viewRef(ownerId, statusId, viewerId).get()
+                .continueWith(task -> {
+                    if (!task.isSuccessful() || task.getResult() == null || !task.getResult().exists()) {
+                        return null;
+                    }
+                    return task.getResult().toObject(StatusReaction.class);
+                });
+    }
+
+    /** Sets or removes the viewer's reaction on a status. */
+    public Task<Void> setReaction(String ownerId, String statusId, String emojiKey) {
+        String viewerId = currentUserId();
+        if (viewerId == null || ownerId == null || statusId == null) {
+            return Tasks.forException(new IllegalStateException("Not signed in"));
+        }
+        if (!StatusReaction.isValidEmoji(emojiKey)) {
+            return Tasks.forException(new IllegalArgumentException("Invalid emoji"));
+        }
+        DocumentReference ref = viewRef(ownerId, statusId, viewerId);
+        if (emojiKey == null || emojiKey.isEmpty()) {
+            return ref.delete();
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("reaction", emojiKey);
+        data.put("reactedAt", new Timestamp(new Date()));
+        return ref.set(data);
+    }
+
+    /** Gets all viewers with their reactions for a status (owner only). */
+    public Task<QuerySnapshot> getViewersWithReactions(String ownerId, String statusId) {
+        String viewerId = currentUserId();
+        if (viewerId == null || ownerId == null || statusId == null) {
+            return Tasks.forException(new IllegalStateException("Not signed in"));
+        }
+        return items(ownerId).document(statusId).collection("views").get();
     }
 
     /** Resolves chat contacts from existing chatrooms, keeping legacy reversed IDs. */

@@ -13,10 +13,12 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.view.inputmethod.EditorInfo;
+import android.widget.LinearLayout;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
@@ -28,6 +30,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.adapter.GroupMembersAdapter;
 import com.chatterbox.easychat.adapter.SearchUserRecyclerAdapter;
+import com.chatterbox.easychat.model.DisappearDurations;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
@@ -55,6 +58,7 @@ import com.google.firebase.firestore.ListenerRegistration;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -100,6 +104,10 @@ public class GroupInfoActivity extends BaseActivity {
     private int memberSearchGeneration;
     private long lastActionSearchAt;
 
+    // Disappearing messages
+    private LinearLayout disappearingRow;
+    private TextView disappearingStatusText;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -121,6 +129,8 @@ public class GroupInfoActivity extends BaseActivity {
         addMemberButton = findViewById(R.id.add_member_button);
         muteButton = findViewById(R.id.mute_group_button);
         leaveButton = findViewById(R.id.leave_group_button);
+        disappearingRow = findViewById(R.id.disappearing_row);
+        disappearingStatusText = findViewById(R.id.disappearing_status_text);
 
         groupRepository = new GroupRepository();
         userRepository = new UserRepository();
@@ -167,6 +177,7 @@ public class GroupInfoActivity extends BaseActivity {
         addMemberButton.setOnClickListener(v -> showAddMemberDialog());
         muteButton.setOnClickListener(v -> showMuteDialog());
         leaveButton.setOnClickListener(v -> confirmLeave());
+        disappearingRow.setOnClickListener(v -> showDisappearingMessagesDialog());
         refreshMuteState();
 
         loadMyName();
@@ -230,6 +241,7 @@ public class GroupInfoActivity extends BaseActivity {
                     changeNameButton.setVisibility(admin ? View.VISIBLE : View.GONE);
                     addMemberButton.setVisibility(admin ? View.VISIBLE : View.GONE);
                     membersAdapter.setGroup(group, group.getMembers());
+                    refreshDisappearingState();
                 });
     }
 
@@ -683,6 +695,91 @@ public class GroupInfoActivity extends BaseActivity {
     private void refreshMuteState() {
         boolean muted = ChatNotificationPrefs.isMutedCached(this, groupId, groupId);
         muteButton.setText(muted ? R.string.muted_state_on : R.string.group_mute_notifications);
+    }
+
+    private void refreshDisappearingState() {
+        if (group == null || disappearingStatusText == null) {
+            return;
+        }
+        long disappearAfterSec = group.getDisappearAfterSecOrDefault();
+        if (disappearingStatusText != null) {
+            disappearingStatusText.setText(DisappearDurations.toDisplayString(disappearAfterSec));
+        }
+        if (disappearingRow != null) {
+            disappearingRow.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void showDisappearingMessagesDialog() {
+        if (group == null) {
+            return;
+        }
+        String[] options = new String[]{
+                getString(R.string.disappearing_off),
+                getString(R.string.disappearing_24h),
+                getString(R.string.disappearing_7d),
+                getString(R.string.disappearing_90d)
+        };
+        long currentValue = group.getDisappearAfterSecOrDefault();
+        int checkedIndex = 0;
+        if (currentValue == DisappearDurations.DAY_1) checkedIndex = 1;
+        else if (currentValue == DisappearDurations.DAY_7) checkedIndex = 2;
+        else if (currentValue == DisappearDurations.DAY_90) checkedIndex = 3;
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.disappearing_messages)
+                .setSingleChoiceItems(options, checkedIndex, (dialog, which) -> {
+                    long newValue = DisappearDurations.ALLOWED[which];
+                    if (newValue == group.getDisappearAfterSecOrDefault()) {
+                        dialog.dismiss();
+                        return;
+                    }
+                    // Update the group
+                    new GroupRepository().updateDisappearAfterSec(groupId, newValue, new OnCompleteListener<Void>() {
+                        @Override
+                        public void onComplete(@NonNull Task<Void> task) {
+                            if (task.isSuccessful()) {
+                                group.setDisappearAfterSec(newValue);
+                                refreshDisappearingState();
+                                // Post system message
+                                postDisappearSettingSystemMessage(newValue);
+                                AndroidUtil.showToast(GroupInfoActivity.this, newValue == 0
+                                        ? getString(R.string.disappearing_turned_off)
+                                        : getString(R.string.disappearing_turned_on, DisappearDurations.toDisplayString(newValue)));
+                            } else {
+                                AndroidUtil.showToast(GroupInfoActivity.this, getString(R.string.failed_update_disappearing));
+                                Log.e(TAG, "Failed to update disappearing messages", task.getException());
+                            }
+                        }
+                    });
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void postDisappearSettingSystemMessage(long disappearAfterSec) {
+        if (groupId == null || group == null) return;
+        String text = disappearAfterSec == 0
+                ? getString(R.string.disappearing_turned_off)
+                : getString(R.string.disappearing_turned_on, DisappearDurations.toDisplayString(disappearAfterSec));
+        String currentUserId = new AuthRepository().currentUserId();
+        String senderName = myUserName != null ? myUserName : "You";
+        Map<String, Object> messageData = GroupModel.toSystemMessageMap(
+                "system", "System", com.google.firebase.firestore.FieldValue.serverTimestamp(), "disappearSettingChanged", currentUserId);
+        messageData.put("disappearSetting", Map.of(
+                "disappearAfterSec", disappearAfterSec,
+                "changedBy", Map.of("id", currentUserId, "name", senderName)
+        ));
+        new com.chatterbox.easychat.repository.MessageRepository().sendMessageWithServerTimestamp(groupId, "", "system",
+                null, true, null, new com.google.android.gms.tasks.OnCompleteListener<com.google.firebase.firestore.DocumentReference>() {
+            @Override
+            public void onComplete(@NonNull Task<com.google.firebase.firestore.DocumentReference> task) {
+                if (!task.isSuccessful()) {
+                    Log.w(TAG, "Failed to post disappearing setting system message", task.getException());
+                }
+            }
+        });
     }
 
     @Override

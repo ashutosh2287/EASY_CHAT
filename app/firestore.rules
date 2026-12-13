@@ -203,6 +203,47 @@ service cloud.firestore {
         allow delete: if request.auth != null && request.auth.uid == userId;
       }
 
+      // Starred messages: one per viewer per message. Owner-only access with strict
+      // field whitelist and size bounds. No update allowed.
+      match /starred/{starredId} {
+        function validStarred() {
+          let d = request.resource.data;
+          return starredId is string
+                 && starredId.size() > 0
+                 && starredId.size() <= 256
+                 && d.keys().hasAll(['conversationId', 'kind', 'messageId', 'senderId',
+                                     'senderName', 'type', 'preview', 'timestamp', 'starredAt'])
+                 && d.keys().hasOnly(['conversationId', 'kind', 'messageId', 'senderId',
+                                      'senderName', 'type', 'preview', 'timestamp', 'starredAt'])
+                 && d.conversationId is string
+                 && d.conversationId.size() > 0
+                 && d.conversationId.size() <= 128
+                 && d.kind in ['chatroom', 'group']
+                 && d.messageId is string
+                 && d.messageId.size() > 0
+                 && d.messageId.size() <= 128
+                 && d.senderId is string
+                 && d.senderId.size() > 0
+                 && d.senderId.size() <= 128
+                 && d.senderName is string
+                 && d.senderName.size() <= 100
+                 && d.type is string
+                 && d.type.size() <= 32
+                 && d.preview is string
+                 && d.preview.size() <= 200
+                 && d.timestamp is timestamp
+                 && d.starredAt is timestamp
+                 && d.starredAt == request.time;
+        }
+
+        allow read, list: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null
+                         && request.auth.uid == userId
+                         && validStarred();
+        allow update: if false;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
       // ==============================
       // Privacy settings and protected profile values
       // ==============================
@@ -512,7 +553,12 @@ service cloud.firestore {
                                .hasAny(['clearedAt']))
                     && (!request.resource.data.diff(resource.data).affectedKeys()
                             .hasAny(['lastRead', 'typing'])
-                        || ownLegacyMarkerUpdate());
+                        || ownLegacyMarkerUpdate())
+                    // Disappearing messages: only disappearAfterSec may change, to allowed values.
+                    && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clearedAt', 'disappearAfterSec'])
+                        || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['disappearAfterSec']))
+                    && (!request.resource.data.keys().hasAny(['disappearAfterSec'])
+                        || request.resource.data.disappearAfterSec in [0, 86400, 604800, 7776000]);
 
       // Delete: either participant may delete the conversation (and its messages).
       allow delete: if request.auth != null
@@ -585,39 +631,42 @@ service cloud.firestore {
 
         // Delete-for-everyone: sender-only, within two days, content fields removed.
         // Hard deletes stay allowed for whole-conversation cleanup.
-        function isTombstoneUpdate() {
-          let before = resource.data;
-          let after = request.resource.data;
-          return request.auth != null
-                 && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
-                      .hasAny([request.auth.uid])
-                 && (!before.keys().hasAny(['type']) || before.type != 'deleted')
-                 && before.senderId == request.auth.uid
-                 && before.timestamp is timestamp
-                 && request.time < before.timestamp + duration.value(2, 'd')
-                 && after.diff(before).affectedKeys().hasOnly([
-                      'type', 'deletedBy', 'deletedAt', 'message', 'text', 'caption',
-                      'storagePath', 'thumbPath', 'width', 'height', 'replyTo', 'forwarded',
-                      'editedAt', 'reactions', 'linkPreview', 'durationMs',
+         function isTombstoneUpdate() {
+           let before = resource.data;
+           let after = request.resource.data;
+           return request.auth != null
+                  && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
+                       .hasAny([request.auth.uid])
+                  && (!before.keys().hasAny(['type']) || before.type != 'deleted')
+                  && before.senderId == request.auth.uid
+                  && before.timestamp is timestamp
+                  && request.time < before.timestamp + duration.value(2, 'd')
+                  && after.diff(before).affectedKeys().hasOnly([
+                       'type', 'deletedBy', 'deletedAt', 'message', 'text', 'caption',
+                       'storagePath', 'thumbPath', 'width', 'height', 'replyTo', 'forwarded',
+                       'editedAt', 'reactions', 'linkPreview', 'durationMs',
                        'question', 'options', 'multiChoice', 'anonymous', 'closesAt', 'votes',
-                       'title', 'startAt', 'endAt', 'location', 'note', 'rsvp'
-                    ])
-                 && after.keys().hasOnly([
-                      'senderId', 'senderName', 'timestamp', 'type', 'deletedBy', 'deletedAt'
-                    ])
-                 && after.type == 'deleted'
-                 && after.deletedBy == request.auth.uid
-                 && after.deletedAt == request.time
-                 && after.senderId == before.senderId
-                 && after.timestamp == before.timestamp;
-        }
+                       'title', 'startAt', 'endAt', 'location', 'note', 'rsvp',
+                       'expireAt'
+                     ])
+                  && after.keys().hasOnly([
+                       'senderId', 'senderName', 'timestamp', 'type', 'deletedBy', 'deletedAt'
+                     ])
+                  && after.type == 'deleted'
+                  && after.deletedBy == request.auth.uid
+                  && after.deletedAt == request.time
+                  && after.senderId == before.senderId
+                  && after.timestamp == before.timestamp;
+         }
 
         allow read: if request.auth != null
                     && get(/databases/$(database)/documents/chatrooms/$(chatroomId)).data.userIds
                          .hasAny([request.auth.uid]);
 
         allow create: if canWriteMessage()
-                      && (isTextCreate() || isImageCreate() || isVoiceCreate());
+                       && (isTextCreate() || isImageCreate() || isVoiceCreate())
+                       && (!request.resource.data.keys().hasAny(['expireAt'])
+                           || request.resource.data.expireAt is timestamp);
 
         // Edit: only the original sender, and only the message text (plus editedAt).
         // Reactions: any participant, but only their own uid key in the reactions map.
@@ -1074,48 +1123,50 @@ service cloud.firestore {
 
         allow create: if canCreateMessage()
                       && request.resource.data.keys().hasAll([
-                           'senderId', 'senderName', 'timestamp', 'type'
-                         ])
-                      && request.resource.data.senderId == request.auth.uid
-                      && request.resource.data.senderName is string
-                      && request.resource.data.timestamp == request.time
-                      && (!request.resource.data.keys().hasAny(['replyTo'])
-                          || validReplyTo(request.resource.data.replyTo))
-                      && (!request.resource.data.keys().hasAny(['forwarded'])
-                          || request.resource.data.forwarded is bool)
-                      && (
-                           request.resource.data.type == 'text'
-                             ? request.resource.data.keys().hasOnly([
-                                  'senderId', 'senderName', 'text', 'timestamp', 'type',
-                                  'replyTo', 'forwarded', 'linkPreview'
-                                ])
-                               && request.resource.data.text is string
-                               && request.resource.data.text.trim().size() > 0
-                               && request.resource.data.text.size() <= 5000
-                               && (!request.resource.data.keys().hasAny(['linkPreview'])
-                                   || validLinkPreview(request.resource.data.linkPreview))
-                             : request.resource.data.type == 'image'
-                               ? isGroupImageCreate()
-                               : request.resource.data.type == 'voice'
-                                 ? isGroupVoiceCreate()
-                                 : request.resource.data.type == 'poll'
-                                   ? isGroupPollCreate()
-                                 : request.resource.data.type == 'event'
-                                   ? isGroupEventCreate()
-                                 : request.resource.data.type == 'system'
-                                   && request.resource.data.keys().hasAll([
-                                      'systemEvent', 'targetUserId'
-                                    ])
-                                 && request.resource.data.keys().hasOnly([
-                                      'senderId', 'senderName', 'timestamp', 'type',
-                                      'systemEvent', 'targetUserId'
-                                    ])
-                                 && request.resource.data.systemEvent in [
-                                      'created', 'added', 'removed', 'left'
-                                    ]
-                                 && request.resource.data.targetUserId is string
-                                 && request.resource.data.targetUserId.size() > 0
-                         );
+                            'senderId', 'senderName', 'timestamp', 'type'
+                          ])
+                       && request.resource.data.senderId == request.auth.uid
+                       && request.resource.data.senderName is string
+                       && request.resource.data.timestamp == request.time
+                       && (!request.resource.data.keys().hasAny(['replyTo'])
+                           || validReplyTo(request.resource.data.replyTo))
+                       && (!request.resource.data.keys().hasAny(['forwarded'])
+                           || request.resource.data.forwarded is bool)
+                       && (!request.resource.data.keys().hasAny(['expireAt'])
+                           || request.resource.data.expireAt is timestamp)
+                       && (
+                            request.resource.data.type == 'text'
+                              ? request.resource.data.keys().hasOnly([
+                                   'senderId', 'senderName', 'text', 'timestamp', 'type',
+                                   'replyTo', 'forwarded', 'linkPreview', 'expireAt'
+                                 ])
+                                && request.resource.data.text is string
+                                && request.resource.data.text.trim().size() > 0
+                                && request.resource.data.text.size() <= 5000
+                                && (!request.resource.data.keys().hasAny(['linkPreview'])
+                                    || validLinkPreview(request.resource.data.linkPreview))
+                              : request.resource.data.type == 'image'
+                                ? isGroupImageCreate()
+                                : request.resource.data.type == 'voice'
+                                  ? isGroupVoiceCreate()
+                                  : request.resource.data.type == 'poll'
+                                    ? isGroupPollCreate()
+                                    : request.resource.data.type == 'event'
+                                      ? isGroupEventCreate()
+                                      : request.resource.data.type == 'system'
+                                        && request.resource.data.keys().hasAll([
+                                           'systemEvent', 'targetUserId'
+                                         ])
+                                        && request.resource.data.keys().hasOnly([
+                                              'senderId', 'senderName', 'timestamp', 'type',
+                                              'systemEvent', 'targetUserId'
+                                            ])
+                                        && request.resource.data.systemEvent in [
+                                              'created', 'added', 'removed', 'left'
+                                            ]
+                                        && request.resource.data.targetUserId is string
+                                        && request.resource.data.targetUserId.size() > 0
+                          );
 
         // Content stays immutable; reactions, own poll votes, and sender tombstones are the only updates.
         allow update: if canReadMessages()
@@ -1126,7 +1177,7 @@ service cloud.firestore {
     }
 
     // ==============================
-    // Statuses (text-only, 24 hours)
+    // Statuses (text or image, 24 hours)
     // ==============================
     match /statuses/{ownerId} {
 
@@ -1138,30 +1189,67 @@ service cloud.firestore {
         return request.auth != null
                && privacyAudienceAllows(ownerId, request.auth.uid, audience, uids, false);
       }
-      function validStatus(data) {
-        return data.keys().hasOnly([
-                 'ownerId', 'kind', 'text', 'backgroundToken', 'createdAt', 'expiresAt'
-               ])
-               && data.ownerId == ownerId
-               && data.kind == 'text'
-               && data.text is string
-               && data.text.trim().size() > 0
-               && data.text.size() <= 500
-               && data.backgroundToken in ['surface', 'primaryContainer', 'secondaryContainer']
-               && data.createdAt is timestamp
-               && data.expiresAt is timestamp
-               && data.expiresAt > request.time
-               && data.expiresAt <= request.time + duration.value(24, 'h');
+
+      // Strict per-kind validation. Missing kind defaults to text so legacy
+      // documents keep loading. createdAt must be within 30s of request.time
+      // (client clock skew + network latency), and expiresAt is exactly
+      // createdAt + 24h for both kinds.
+      function validStatus(data, id) {
+        let kind = data.kind;
+        let isImage = kind == 'image';
+
+        let validCommon = data.ownerId == ownerId
+                       && data.createdAt is timestamp
+                       && data.expiresAt is timestamp
+                       && data.createdAt <= request.time
+                       && data.createdAt >= request.time - duration.value(30, 's')
+                       && data.expiresAt == data.createdAt + duration.value(24, 'h');
+
+        // Image payload
+        let validImage = isImage
+                      && data.keys().hasOnly([
+                           'ownerId', 'kind', 'imagePath', 'thumbPath', 'width', 'height',
+                           'caption', 'createdAt', 'expiresAt'
+                         ])
+                      && data.keys().hasAll([
+                           'ownerId', 'kind', 'imagePath', 'thumbPath', 'width', 'height',
+                           'createdAt', 'expiresAt'
+                         ])
+                      && validCommon
+                      && data.imagePath == 'statusMedia/' + ownerId + '/' + id + '.jpg'
+                      && data.thumbPath == 'statusMedia/' + ownerId + '/' + id + '_thumb.jpg'
+                      && data.width is int && data.width > 0 && data.width <= 1600
+                      && data.height is int && data.height > 0 && data.height <= 1600
+                      && (!data.keys().hasAny(['caption'])
+                          || (data.caption is string && data.caption.size() <= 200));
+
+        // Text payload (default when kind missing)
+        let validText = !isImage
+                     && data.keys().hasOnly([
+                          'ownerId', 'kind', 'text', 'backgroundToken', 'createdAt', 'expiresAt'
+                        ])
+                     && data.keys().hasAll([
+                          'ownerId', 'text', 'createdAt', 'expiresAt'
+                        ])
+                     && validCommon
+                     && (!data.keys().hasAny(['kind']) || data.kind == 'text')
+                     && data.text is string
+                     && data.text.trim().size() > 0
+                     && data.text.size() <= 500
+                     && (!data.keys().hasAny(['backgroundToken'])
+                         || data.backgroundToken in ['surface', 'primaryContainer', 'secondaryContainer']);
+
+        return validImage || validText;
       }
 
       match /items/{statusId} {
         allow read: if canReadStatus();
 
-        // Only the owner may post, text is immutable once posted, and only the
-        // owner may delete. No arbitrary keys or longer text can be written.
+        // Only the owner may post; payload shape is validated per kind.
+        // Text is immutable once posted, and only the owner may delete.
         allow create: if request.auth != null
                       && ownerId == request.auth.uid
-                      && validStatus(request.resource.data);
+                      && validStatus(request.resource.data, statusId);
         allow update: if false;
         allow delete: if request.auth != null && ownerId == request.auth.uid;
 
@@ -1176,6 +1264,22 @@ service cloud.firestore {
                         && request.resource.data.keys().hasOnly(['viewerId', 'seenAt'])
                         && request.resource.data.viewerId == viewerId
                         && request.resource.data.seenAt is timestamp;
+          // Update allowed only for adding/removing reaction (viewer owns their view)
+          allow update: if request.auth != null
+                        && viewerId == request.auth.uid
+                        && canReadStatus()
+                        // Must keep viewerId and seenAt unchanged
+                        && request.resource.data.viewerId == viewerId
+                        && request.resource.data.seenAt == resource.data.seenAt
+                        // Reaction must be one of the allowed emojis or null/empty to remove
+                        && request.resource.data.keys().hasOnly(['viewerId', 'seenAt', 'reaction', 'reactedAt'])
+                        && (!request.resource.data.keys().hasAny(['reaction'])
+                            || request.resource.data.reaction in ['thumbs_up', 'heart', 'laugh', 'wow', 'sad', 'pray'])
+                        // reactedAt must be server timestamp if reaction is present
+                        && (!request.resource.data.keys().hasAny(['reaction'])
+                            || request.resource.data.reactedAt == request.time)
+                        // Owner cannot react to their own status
+                        && ownerId != request.auth.uid;
           allow update, delete: if false;
         }
       }

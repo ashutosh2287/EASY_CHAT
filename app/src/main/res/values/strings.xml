@@ -89,6 +89,7 @@
     <string name="step_3">Step 3 of 3</string>
     <string name="back_button">Back</string>
     <string name="send_message">Send message</string>
+    <string name="scroll_to_bottom">Scroll to bottom</string>
     <string name="chat_header_placeholder">Username</string>
     <string name="view_profile_picture">View profile picture</string>
     <string name="failed_load_chats">Failed to load chats</string>
@@ -124,12 +125,50 @@
     <string name="clear_chat">Clear chat for me</string>
     <string name="clear_chat_message">Messages up to now will be hidden on this account only.</string>
     <string name="clear">Clear</string>
+    <string name="starred_messages">Starred messages</string>
+    <string name="star">Star</string>
+    <string name="unstar">Unstar</string>
+    <string name="starred_none">No starred messages yet</string>
+    <string name="message_not_available">Message not available</string>
+    <string name="draft_prefix">Draft:</string>
+    <string name="message_info">Message info</string>
+    <string name="sent_at">Sent at</string>
+    <string name="seen_at">Seen at</string>
+    <string name="read_by">Read by</string>
+    <string name="not_read_yet">Not read yet</string>
+    <string name="not_shown">Not shown</string>
+    <string name="read_receipts_off">Read receipts off</string>
+    <string name="unknown">Unknown</string>
     <string name="chat_cleared">Chat cleared</string>
     <string name="failed_clear_chat">Failed to clear chat</string>
     <string name="not_signed_in">Not signed in</string>
     <string name="chat_not_ready">Chat not ready yet</string>
     <string name="copy">Copy</string>
     <string name="save">Save</string>
+    <string name="emoji_thumbs_up">👍</string>
+    <string name="emoji_heart">❤️</string>
+    <string name="emoji_laugh">😂</string>
+    <string name="emoji_wow">😮</string>
+    <string name="emoji_sad">😢</string>
+    <string name="emoji_pray">🙏</string>
+    <string name="status_reactions_hint">React to this status</string>
+    <string name="viewers_title">Viewers</string>
+    <string name="reacted_at">Reacted at</string>
+    <string name="no_reactions_yet">No reactions yet</string>
+    <string name="cannot_react_own_status">You cannot react to your own status</string>
+    <string name="failed_load_viewers">Failed to load viewers</string>
+    <string name="failed_update_disappearing">Failed to update disappearing messages</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="disappearing_messages">Disappearing messages</string>
+    <string name="disappearing_off">Off</string>
+    <string name="disappearing_24h">24 hours</string>
+    <string name="disappearing_7d">7 days</string>
+    <string name="disappearing_90d">90 days</string>
+    <string name="disappearing_changed_by">Changed by %s</string>
+    <string name="disappearing_turned_on">Disappearing messages turned on (%s)</string>
+    <string name="disappearing_turned_off">Disappearing messages turned off</string>
+    <string name="disappearing_warning">Messages will disappear after the set time. Recipients can still screenshot or copy messages.</string>
+    <string name="message_expired">This message has expired</string>
     <string name="message_deleted">This message was deleted</string>
     <string name="failed_update_chat">Failed to update chat</string>
     <string name="failed_send_message">Failed to send message</string>
@@ -252,7 +291,7 @@
     <string name="group_left">You left the group</string>
     <string name="group_action_failed">Couldn’t update group</string>
 
-    <!-- Status (text-only, 24 hours) -->
+    <!-- Status (text or image, 24 hours) -->
     <string name="status">Status</string>
     <string name="my_status">My status</string>
     <string name="status_composer_title">Share a status</string>
@@ -271,12 +310,28 @@
     <string name="status_delete">Delete</string>
     <string name="status_deleted">Status deleted</string>
     <string name="status_failed_delete">Failed to delete status</string>
+    <string name="status_delete_confirm">Delete this status? It will be removed for everyone.</string>
     <string name="status_reply_prefix">Replying to status: %1$s</string>
     <string name="status_of">%1$d of %2$d</string>
+    <string name="status_caption_hint">Add a caption…</string>
+    <string name="status_mode_photo">Photo</string>
+    <string name="status_mode_text">Text</string>
+    <string name="status_pick_photo">Please pick a photo</string>
+    <string name="status_compress_failed">Couldn’t compress photo</string>
+    <string name="status_upload_failed">Upload failed</string>
+    <string name="status_load_failed">Couldn’t load status</string>
+    <string name="viewers_empty">No viewers yet</string>
 
     <!-- Contact information / chat details -->
     <string name="contact_info_title">Contact info</string>
-    <string name="contact_info">Contact information</string>
+    <string name="tab_photos">Photos</string>
+    <string name="tab_voice">Voice</string>
+    <string name="tab_links">Links</string>
+    <string name="no_media_photos">No photos yet</string>
+    <string name="no_media_voice">No voice messages yet</string>
+    <string name="no_media_links">No links yet</string>
+    <string name="show_in_chat">Show in chat</string>
+    <string name="media_gallery_loading">Loading media...</string>
     <string name="contact_phone_label">Phone number</string>
     <string name="phone_not_available">Not available</string>
     <string name="phone_private_hint">Phone sharing is available to chat contacts</string>

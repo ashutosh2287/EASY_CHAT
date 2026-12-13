@@ -125,6 +125,10 @@
     <color name="colorErrorContainer">#F9DEDC</color>
     <color name="colorOnErrorContainer">#410002</color>
 
+    <!-- Emoji reaction stroke color -->
+    <color name="emoji_reaction_stroke">#E0E0E0</color>
+    <color name="emoji_reaction_selected_bg">#E8E8E8</color>
+
     <!-- Inverse -->
     <color name="colorInverseSurface">#2E2D40</color>
     <color name="colorInverseOnSurface">#EDECF6</color>

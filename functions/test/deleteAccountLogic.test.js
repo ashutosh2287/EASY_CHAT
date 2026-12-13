@@ -79,3 +79,7 @@ test("group membership removal promotes another admin", () => {
   assert.deepEqual(result.admins, ["bob"]);
   assert.deepEqual(Object.keys(result.lastRead), ["bob"]);
 });
+
+test("deleteStarredCollection is exported and callable", () => {
+  assert.ok(typeof logic.deleteStarredCollection === "function");
+});

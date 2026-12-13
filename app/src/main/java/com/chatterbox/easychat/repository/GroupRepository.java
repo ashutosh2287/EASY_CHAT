@@ -3,6 +3,7 @@ package com.chatterbox.easychat.repository;
 import android.util.Log;
 
 import com.chatterbox.easychat.model.GroupModel;
+import com.chatterbox.easychat.model.DisappearDurations;
 import com.chatterbox.easychat.utils.GroupPhotoPaths;
 import com.chatterbox.easychat.utils.MessageTombstone;
 import com.chatterbox.easychat.utils.UnreadCounts;
@@ -422,6 +423,21 @@ public class GroupRepository {
                 "lastMessageTimestamp", FieldValue.serverTimestamp()), callback);
     }
 
+    /** Updates the disappearAfterSec field for disappearing messages. */
+    public void updateDisappearAfterSec(String groupId, long disappearAfterSec,
+                                         OnCompleteListener<Void> callback) {
+        if (groupId == null || !DisappearDurations.isAllowed(disappearAfterSec)) {
+            if (callback != null) {
+                callback.onComplete(Tasks.forException(new IllegalArgumentException("Invalid disappearAfterSec")));
+            }
+            return;
+        }
+        Task<Void> task = getGroupReference(groupId).update("disappearAfterSec", disappearAfterSec);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
     /** Replaces a group message with a tombstone instead of removing the document. */
     public void tombstoneMessage(String groupId, String messageId, String senderId,
                                  OnCompleteListener<Void> callback) {
@@ -755,16 +771,16 @@ public class GroupRepository {
         });
     }
 
-    private static void fail(OnCompleteListener<Void> callback, Exception exception) {
-        if (callback != null) {
-            callback.onComplete(Tasks.<Void>forException(exception));
-        }
-    }
-
     private static void failReference(OnCompleteListener<DocumentReference> callback,
                                       Exception exception) {
         if (callback != null) {
             callback.onComplete(Tasks.<DocumentReference>forException(exception));
+        }
+    }
+
+    private static void fail(OnCompleteListener<Void> callback, Exception exception) {
+        if (callback != null) {
+            callback.onComplete(Tasks.<Void>forException(exception));
         }
     }
 }

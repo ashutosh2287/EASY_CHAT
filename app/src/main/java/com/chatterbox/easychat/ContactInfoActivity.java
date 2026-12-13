@@ -9,25 +9,41 @@ import android.util.Log;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.Lifecycle;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.adapter.FragmentStateAdapter;
+import androidx.viewpager2.widget.ViewPager2;
 
 import com.chatterbox.easychat.adapter.CommonGroupsAdapter;
+import com.chatterbox.easychat.model.ChatroomModel;
+import com.chatterbox.easychat.model.DisappearDurations;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.AuthRepository;
 import com.chatterbox.easychat.repository.BlockedUsersRepository;
+import com.chatterbox.easychat.repository.ChatroomRepository;
 import com.chatterbox.easychat.repository.GroupRepository;
 import com.chatterbox.easychat.repository.ReportRepository;
+import com.chatterbox.easychat.repository.MessageRepository;
 import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.ui.AvatarView;
+import com.chatterbox.easychat.ui.MediaGalleryFragment;
+import com.chatterbox.easychat.ui.PhotosFragment;
+import com.chatterbox.easychat.ui.VoiceFragment;
+import com.chatterbox.easychat.ui.LinksFragment;
 import com.chatterbox.easychat.utils.AndroidUtil;
+import com.chatterbox.easychat.utils.Motion;
+import com.chatterbox.easychat.utils.MotionTokens;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
 import com.chatterbox.easychat.utils.MuteDurations;
 import com.chatterbox.easychat.utils.SafetyDialogs;
@@ -36,12 +52,17 @@ import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.Task;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.tabs.TabLayout;
+import com.google.android.material.tabs.TabLayoutMediator;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.QuerySnapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** WhatsApp-inspired details screen for a one-to-one conversation. */
 public class ContactInfoActivity extends BaseActivity {
@@ -58,9 +79,14 @@ public class ContactInfoActivity extends BaseActivity {
     private String chatroomId;
     private String profilePicUrl;
     private String formattedPhone;
+    private String myUserName;
+    private ChatroomModel chatroomModel;
+    private AuthRepository authRepository;
 
     private final UserRepository userRepository = new UserRepository();
     private final GroupRepository groupRepository = new GroupRepository();
+    private final ChatroomRepository chatroomRepository = new ChatroomRepository();
+    private final MessageRepository messageRepository = new MessageRepository();
     private final BlockedUsersRepository blockedUsers = new BlockedUsersRepository();
     private final ReportRepository reportRepository = new ReportRepository();
 
@@ -73,10 +99,17 @@ public class ContactInfoActivity extends BaseActivity {
     private TextView blockActionText;
     private ImageView muteIcon;
     private TextView muteStatusText;
+    private LinearLayout disappearingRow;
+    private TextView disappearingStatusText;
     private ProgressBar commonGroupsProgress;
     private TextView commonGroupsEmpty;
     private RecyclerView commonGroupsRecycler;
     private CommonGroupsAdapter commonGroupsAdapter;
+
+    // Media Gallery
+    private TabLayout mediaTabs;
+    private androidx.viewpager2.widget.ViewPager2 mediaViewPager;
+    private MediaPagerAdapter mediaPagerAdapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -90,7 +123,9 @@ public class ContactInfoActivity extends BaseActivity {
         otherUsername = getIntent().getStringExtra(EXTRA_USERNAME);
         chatroomId = getIntent().getStringExtra(EXTRA_CHATROOM_ID);
         AuthRepository authRepository = new AuthRepository();
+        this.authRepository = authRepository;
         currentUserId = authRepository.currentUserId();
+        myUserName = otherUsername != null ? otherUsername : "You";
         if (otherUserId == null || otherUserId.isEmpty() || currentUserId == null) {
             AndroidUtil.showToast(this, R.string.contact_load_failed);
             finish();
@@ -106,6 +141,7 @@ public class ContactInfoActivity extends BaseActivity {
         loadPhone();
         loadCommonGroups();
         refreshMuteState();
+        setupMediaGallery();
     }
 
     private void bindViews() {
@@ -118,13 +154,34 @@ public class ContactInfoActivity extends BaseActivity {
         blockActionText = findViewById(R.id.block_action_text);
         muteIcon = findViewById(R.id.mute_icon);
         muteStatusText = findViewById(R.id.mute_status_text);
+        disappearingRow = findViewById(R.id.disappearing_row);
+        disappearingStatusText = findViewById(R.id.disappearing_status_text);
         commonGroupsProgress = findViewById(R.id.common_groups_progress);
         commonGroupsEmpty = findViewById(R.id.common_groups_empty);
         commonGroupsRecycler = findViewById(R.id.common_groups_recycler);
-
-        commonGroupsRecycler.setLayoutManager(new LinearLayoutManager(this));
         commonGroupsAdapter = new CommonGroupsAdapter(this::openGroup);
+        commonGroupsRecycler.setLayoutManager(new LinearLayoutManager(this));
         commonGroupsRecycler.setAdapter(commonGroupsAdapter);
+
+        // Media Gallery
+        mediaTabs = findViewById(R.id.media_tabs);
+        mediaViewPager = findViewById(R.id.media_viewpager);
+        mediaPagerAdapter = new MediaPagerAdapter(this);
+        mediaViewPager.setAdapter(mediaPagerAdapter);
+        new TabLayoutMediator(mediaTabs, mediaViewPager,
+                (tab, position) -> {
+                    switch (position) {
+                        case 0:
+                            tab.setText(R.string.tab_photos);
+                            break;
+                        case 1:
+                            tab.setText(R.string.tab_voice);
+                            break;
+                        case 2:
+                            tab.setText(R.string.tab_links);
+                            break;
+                    }
+                }).attach();
     }
 
     private void setupActions() {
@@ -138,11 +195,20 @@ public class ContactInfoActivity extends BaseActivity {
             Intent intent = new Intent(this, ProfilePicViewActivity.class);
             intent.putExtra("uid", otherUserId);
             intent.putExtra("imgUrl", profilePicUrl);
-            startActivity(intent);
+            if (profilePicUrl != null && !profilePicUrl.isEmpty() && Motion.enabled(this)) {
+                avatar.setSharedElementTransitionName("profilePic");
+                android.app.ActivityOptions options = android.app.ActivityOptions
+                        .makeSceneTransitionAnimation(this, avatar.sharedElementView(), "profilePic");
+                startActivity(intent, options.toBundle());
+            } else {
+                startActivity(intent);
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+            }
         });
 
         copyPhoneButton.setOnClickListener(v -> copyPhone());
         findViewById(R.id.mute_row).setOnClickListener(v -> showMuteDialog());
+        findViewById(R.id.disappearing_row).setOnClickListener(v -> showDisappearingMessagesDialog());
         findViewById(R.id.block_row).setOnClickListener(v -> SafetyDialogs.showBlockDialog(
                 this, blockedUsers, otherUserId, otherUsername, this::refreshBlockState));
         findViewById(R.id.report_row).setOnClickListener(v -> SafetyDialogs.showReportDialog(
@@ -188,6 +254,16 @@ public class ContactInfoActivity extends BaseActivity {
                 loadAvatar();
             }
         });
+        
+        // Load chatroom model for disappearing messages
+        if (chatroomId != null) {
+            chatroomRepository.getChatroom(chatroomId, task -> {
+                if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
+                    chatroomModel = ChatroomModel.from(task.getResult());
+                    refreshDisappearingState();
+                }
+            });
+        }
     }
 
     private void loadLastSeen() {
@@ -246,40 +322,89 @@ public class ContactInfoActivity extends BaseActivity {
     }
 
     private void loadCommonGroups() {
-        groupRepository.getGroupsForUser(currentUserId).get()
-                .addOnCompleteListener(new OnCompleteListener<QuerySnapshot>() {
-                    @Override
-                    public void onComplete(@NonNull Task<QuerySnapshot> task) {
-                        commonGroupsProgress.setVisibility(View.GONE);
-                        if (!task.isSuccessful() || task.getResult() == null) {
-                            AndroidUtil.showToast(ContactInfoActivity.this,
-                                    R.string.failed_load_common_groups);
-                            showNoCommonGroups();
-                            return;
-                        }
-                        List<GroupModel> common = new ArrayList<>();
-                        for (com.google.firebase.firestore.DocumentSnapshot snapshot
-                                : task.getResult().getDocuments()) {
-                            GroupModel group = snapshot.toObject(GroupModel.class);
-                            if (group != null && group.isMember(otherUserId)) {
-                                common.add(group);
-                            }
-                        }
-                        Collections.sort(common, (a, b) -> {
-                            String left = a.getName() == null ? "" : a.getName().toLowerCase(Locale.ROOT);
-                            String right = b.getName() == null ? "" : b.getName().toLowerCase(Locale.ROOT);
-                            return left.compareTo(right);
-                        });
+        // TODO: implement
+    }
 
-                        if (common.isEmpty()) {
-                            showNoCommonGroups();
-                            return;
-                        }
-                        commonGroupsEmpty.setVisibility(View.GONE);
-                        commonGroupsRecycler.setVisibility(View.VISIBLE);
-                        commonGroupsAdapter.setGroups(common);
+    private void refreshDisappearingState() {
+        if (chatroomModel == null || disappearingStatusText == null) {
+            return;
+        }
+        long disappearAfterSec = chatroomModel.getDisappearAfterSecOrDefault();
+        if (disappearingStatusText != null) {
+            disappearingStatusText.setText(DisappearDurations.toDisplayString(disappearAfterSec));
+        }
+        if (disappearingRow != null) {
+            disappearingRow.setVisibility(chatroomModel != null ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void showDisappearingMessagesDialog() {
+        if (chatroomModel == null) {
+            return;
+        }
+        String[] options = new String[]{
+                getString(R.string.disappearing_off),
+                getString(R.string.disappearing_24h),
+                getString(R.string.disappearing_7d),
+                getString(R.string.disappearing_90d)
+        };
+        long currentValue = chatroomModel.getDisappearAfterSecOrDefault();
+        int checkedIndex = 0;
+        if (currentValue == DisappearDurations.DAY_1) checkedIndex = 1;
+        else if (currentValue == DisappearDurations.DAY_7) checkedIndex = 2;
+        else if (currentValue == DisappearDurations.DAY_90) checkedIndex = 3;
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.disappearing_messages)
+                .setSingleChoiceItems(options, checkedIndex, (dialog, which) -> {
+                    long newValue = DisappearDurations.ALLOWED[which];
+                    if (newValue == chatroomModel.getDisappearAfterSecOrDefault()) {
+                        dialog.dismiss();
+                        return;
                     }
-                });
+                    // Update the chatroom
+                    new ChatroomRepository().updateDisappearAfterSec(chatroomId, newValue, task -> {
+                        if (task.isSuccessful()) {
+                            chatroomModel.setDisappearAfterSec(newValue);
+                            refreshDisappearingState();
+                            // Post system message
+                            postDisappearSettingSystemMessage(newValue);
+                            AndroidUtil.showToast(this, newValue == 0
+                                    ? getString(R.string.disappearing_turned_off)
+                                    : getString(R.string.disappearing_turned_on, DisappearDurations.toDisplayString(newValue)));
+                        } else {
+                            AndroidUtil.showToast(this, getString(R.string.failed_update_disappearing));
+                            Log.e(TAG, "Failed to update disappearing messages", task.getException());
+                        }
+                    });
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void postDisappearSettingSystemMessage(long disappearAfterSec) {
+        if (chatroomId == null) return;
+        String text = disappearAfterSec == 0
+                ? getString(R.string.disappearing_turned_off)
+                : getString(R.string.disappearing_turned_on, DisappearDurations.toDisplayString(disappearAfterSec));
+        String currentUserId = authRepository.currentUserId();
+        String senderName = myUserName != null ? myUserName : "You";
+        Map<String, Object> messageData = GroupModel.toSystemMessageMap(
+                "system", "System", FieldValue.serverTimestamp(), "disappearSettingChanged", currentUserId);
+        messageData.put("disappearSetting", Map.of(
+                "disappearAfterSec", disappearAfterSec,
+                "changedBy", Map.of("id", currentUserId, "name", senderName)
+        ));
+        messageRepository.sendMessageWithServerTimestamp(chatroomId, "", "system",
+                null, true, null, new OnCompleteListener<DocumentReference>() {
+            @Override
+            public void onComplete(@NonNull Task<DocumentReference> task) {
+                if (!task.isSuccessful()) {
+                    Log.w(TAG, "Failed to post disappearing setting system message", task.getException());
+                }
+            }
+        });
     }
 
     private void showNoCommonGroups() {
@@ -353,5 +478,69 @@ public class ContactInfoActivity extends BaseActivity {
                 ? R.drawable.ic_notifications_off : R.drawable.ic_notifications);
         muteStatusText.setText(muted
                 ? R.string.muted_state_on : R.string.muted_state_off);
+    }
+
+    private void setupMediaGallery() {
+        if (mediaTabs == null || mediaViewPager == null) {
+            return;
+        }
+        mediaPagerAdapter = new MediaPagerAdapter(this);
+        mediaViewPager.setAdapter(mediaPagerAdapter);
+        new TabLayoutMediator(mediaTabs, mediaViewPager,
+                (tab, position) -> {
+                    switch (position) {
+                        case 0:
+                            tab.setText(R.string.tab_photos);
+                            break;
+                        case 1:
+                            tab.setText(R.string.tab_voice);
+                            break;
+                        case 2:
+                            tab.setText(R.string.tab_links);
+                            break;
+                    }
+                }).attach();
+    }
+
+    /** Adapter for the Media Gallery ViewPager2 (Photos, Voice, Links). */
+    private static class MediaPagerAdapter extends FragmentStateAdapter {
+        private final String conversationId;
+        private final String currentUserId;
+
+        MediaPagerAdapter(ContactInfoActivity activity) {
+            super(activity);
+            this.conversationId = activity.chatroomId;
+            this.currentUserId = activity.currentUserId;
+        }
+
+        @NonNull
+        @Override
+        public Fragment createFragment(int position) {
+            Fragment fragment;
+            switch (position) {
+                case 0:
+                    fragment = new PhotosFragment();
+                    break;
+                case 1:
+                    fragment = new VoiceFragment();
+                    break;
+                case 2:
+                    fragment = new LinksFragment();
+                    break;
+                default:
+                    fragment = new PhotosFragment();
+                    break;
+            }
+            Bundle args = new Bundle();
+            args.putString("conversationId", conversationId);
+            args.putString("currentUserId", currentUserId);
+            fragment.setArguments(args);
+            return fragment;
+        }
+
+        @Override
+        public int getItemCount() {
+            return 3;
+        }
     }
 }

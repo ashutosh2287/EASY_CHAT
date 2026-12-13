@@ -11,11 +11,10 @@
     android:orientation="vertical"
     android:paddingTop="@dimen/spacing_2">
 
-    <FrameLayout
-        android:id="@+id/status_ring_frame"
+    <com.chatterbox.easychat.ui.StatusRingView
+        android:id="@+id/status_ring_view"
         android:layout_width="@dimen/status_ring_size"
-        android:layout_height="@dimen/status_ring_size"
-        android:background="@drawable/status_ring_unseen">
+        android:layout_height="@dimen/status_ring_size" />
 
         <com.chatterbox.easychat.ui.AvatarView
             android:id="@+id/status_avatar"
@@ -34,8 +33,6 @@
             android:src="@drawable/ic_add"
             android:visibility="gone"
             app:tint="?attr/colorOnPrimary" />
-
-    </FrameLayout>
 
     <TextView
         android:id="@+id/status_name"

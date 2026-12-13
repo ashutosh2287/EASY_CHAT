@@ -22,9 +22,27 @@
             app:navigationIconTint="?attr/colorOnSurface"
             app:title="@string/contact_info_title"
             app:titleTextColor="?attr/colorOnSurface" />
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/media_tabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/colorSurface"
+            app:tabIndicatorColor="?attr/colorPrimary"
+            app:tabSelectedTextColor="?attr/colorPrimary"
+            app:tabTextColor="?attr/colorOnSurfaceVariant"
+            app:tabMode="fixed"
+            app:tabGravity="fill" />
     </com.google.android.material.appbar.AppBarLayout>
 
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/media_viewpager"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/profile_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -225,7 +243,59 @@
                 app:cardElevation="0dp">
 
                 <LinearLayout
-                    android:id="@+id/mute_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:id="@+id/mute_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/profile_row_height"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="@dimen/spacing_3">
+
+                        <ImageView
+                            android:id="@+id/mute_icon"
+                            android:layout_width="@dimen/icon_size_medium"
+                            android:layout_height="@dimen/icon_size_medium"
+                            android:contentDescription="@string/mute_notifications"
+                            android:src="@drawable/ic_notifications"
+                            app:tint="?attr/colorPrimary" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/spacing_3"
+                            android:layout_weight="1"
+                            android:text="@string/mute_notifications"
+                            android:textAppearance="?attr/textAppearanceBodyLarge"
+                            android:textColor="?attr/colorOnSurface" />
+
+                        <TextView
+                            android:id="@+id/mute_status_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/muted_state_off"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Disappearing Messages Row -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_2"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp">
+
+                <LinearLayout
+                    android:id="@+id/disappearing_row"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
@@ -235,11 +305,11 @@
                     android:paddingHorizontal="@dimen/spacing_3">
 
                     <ImageView
-                        android:id="@+id/mute_icon"
+                        android:id="@+id/disappearing_icon"
                         android:layout_width="@dimen/icon_size_medium"
                         android:layout_height="@dimen/icon_size_medium"
-                        android:contentDescription="@string/mute_notifications"
-                        android:src="@drawable/ic_notifications"
+                        android:contentDescription="@string/disappearing_messages"
+                        android:src="@drawable/ic_timer"
                         app:tint="?attr/colorPrimary" />
 
                     <TextView
@@ -247,15 +317,15 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="@dimen/spacing_3"
                         android:layout_weight="1"
-                        android:text="@string/mute_notifications"
+                        android:text="@string/disappearing_messages"
                         android:textAppearance="?attr/textAppearanceBodyLarge"
                         android:textColor="?attr/colorOnSurface" />
 
                     <TextView
-                        android:id="@+id/mute_status_text"
+                        android:id="@+id/disappearing_status_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/muted_state_off"
+                        android:text="@string/disappearing_off"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>

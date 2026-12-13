@@ -14,6 +14,8 @@ import com.bumptech.glide.load.engine.GlideException;
 import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
 import com.chatterbox.easychat.utils.AvatarResolver;
+import com.chatterbox.easychat.utils.Motion;
+import com.chatterbox.easychat.utils.MotionTokens;
 import com.google.android.material.appbar.MaterialToolbar;
 
 public class ProfilePicViewActivity extends BaseActivity {
@@ -32,11 +34,15 @@ public class ProfilePicViewActivity extends BaseActivity {
         fullProfilePic = findViewById(R.id.full_profile_pic);
         progressBar = findViewById(R.id.profile_pic_progress);
 
+        if (Motion.enabled(this)) {
+            fullProfilePic.setTransitionName("profilePic");
+        }
+
         String uid = getIntent().getStringExtra("uid");
         String imageUrl = getIntent().getStringExtra("imgUrl");
         progressBar.setVisibility(View.VISIBLE);
         if (uid != null && !uid.isEmpty()) {
-            AvatarResolver.load(fullProfilePic, uid, R.drawable.default_profile_pic);
+            AvatarResolver.load(fullProfilePic, uid, R.drawable.default_profile_pic, 1024);
             progressBar.setVisibility(View.GONE);
             return;
         }

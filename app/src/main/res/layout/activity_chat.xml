@@ -49,6 +49,20 @@
             android:visibility="gone"
             app:tint="?attr/colorControlNormal" />
 
+        <!-- Disappearing messages timer icon -->
+        <ImageView
+            android:id="@+id/disappearing_timer_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:layout_marginEnd="@dimen/spacing_2"
+            android:layout_toStartOf="@id/group_info_btn"
+            android:contentDescription="@string/disappearing_messages"
+            android:src="@drawable/ic_timer"
+            android:visibility="gone"
+            app:tint="?attr/colorControlNormal" />
+
         <LinearLayout
             android:id="@+id/contact_header"
             android:layout_width="match_parent"
@@ -96,6 +110,53 @@
         android:layout_height="1dp"
         android:layout_below="@id/toolbar"
         android:background="?attr/colorOutlineVariant" />
+
+    <!-- Disappearing messages banner -->
+    <LinearLayout
+        android:id="@+id/disappearing_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/toolbar_divider"
+        android:background="?attr/colorSecondaryContainer"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_4"
+        android:paddingTop="@dimen/spacing_1"
+        android:paddingEnd="@dimen/spacing_4"
+        android:paddingBottom="@dimen/spacing_1"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/disappearing_banner_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center_vertical"
+            android:contentDescription="@string/disappearing_messages"
+            android:src="@drawable/ic_timer"
+            app:tint="?attr/colorOnSecondaryContainer" />
+
+        <TextView
+            android:id="@+id/disappearing_banner_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_2"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSecondaryContainer"
+            tools:text="Disappearing messages on — 24 hours. Tap for info." />
+
+        <ImageButton
+            android:id="@+id/disappearing_banner_close"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/dismiss"
+            android:padding="4dp"
+            android:src="@drawable/ic_close"
+            app:tint="?attr/colorOnSecondaryContainer" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/typing_indicator"
@@ -146,6 +207,22 @@
         android:layout_height="wrap_content"
         android:layout_centerInParent="true"
         android:visibility="gone" />
+
+    <ImageButton
+        android:id="@+id/scroll_to_bottom_btn"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_above="@id/bottom_layout"
+        android:layout_alignParentEnd="true"
+        android:layout_marginBottom="@dimen/spacing_3"
+        android:layout_marginEnd="@dimen/spacing_3"
+        android:background="@drawable/send_button_background"
+        android:contentDescription="@string/scroll_to_bottom"
+        android:padding="10dp"
+        android:rotation="180"
+        android:src="@drawable/ic_arrow_back"
+        android:visibility="gone"
+        app:tint="?attr/colorOnPrimary" />
 
     <RelativeLayout
         android:id="@+id/bottom_layout"

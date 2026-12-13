@@ -8,13 +8,15 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.ui.AvatarView;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Live member list for group info; removal is available to admins only. */
-public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapter.MemberViewHolder> {
+public class GroupMembersAdapter extends ListAdapter<GroupMembersAdapter.MemberEntry, GroupMembersAdapter.MemberViewHolder> {
 
     public interface OnRemoveMemberListener {
         void onRemoveMember(String userId, String userName);
@@ -39,16 +41,16 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
     private final Context context;
     private final String myUserId;
     private final UserRepository userRepository = new UserRepository();
-    private final List<String> memberIds = new ArrayList<>();
-    private final Map<String, UserModel> users = new HashMap<>();
     private GroupModel group;
     private OnRemoveMemberListener removeListener;
     private OnSafetyActionListener safetyListener;
     private OnRoleToggleListener roleListener;
 
     public GroupMembersAdapter(Context context, String myUserId) {
+        super(MEMBER_DIFF);
         this.context = context;
         this.myUserId = myUserId;
+        setHasStableIds(true);
     }
 
     public void setOnRemoveMemberListener(OnRemoveMemberListener listener) {
@@ -65,23 +67,36 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
 
     public void setGroup(GroupModel group, List<String> ids) {
         this.group = group;
-        memberIds.clear();
+        List<MemberEntry> entries = new ArrayList<>();
         if (ids != null) {
-            memberIds.addAll(ids);
+            for (String id : ids) {
+                entries.add(new MemberEntry(id, null));
+            }
         }
-        for (String id : memberIds) {
+        submitList(entries);
+
+        for (String id : ids) {
             final String memberId = id;
             userRepository.getUser(memberId, task -> {
                 if (task.isSuccessful() && task.getResult() != null && task.getResult().exists()) {
                     UserModel user = task.getResult().toObject(UserModel.class);
                     if (user != null) {
-                        users.put(memberId, user);
-                        notifyDataSetChanged();
+                        List<MemberEntry> current = new ArrayList<>(getCurrentList());
+                        for (int i = 0; i < current.size(); i++) {
+                            if (current.get(i).memberId.equals(memberId)) {
+                                current.set(i, new MemberEntry(memberId, user));
+                                break;
+                            }
+                        }
+                        submitList(current);
                     }
                 }
             });
         }
-        notifyDataSetChanged();
+    }
+
+    public void setGroup(GroupModel group) {
+        setGroup(group, group != null ? group.getMembers() : null);
     }
 
     @NonNull
@@ -94,8 +109,9 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
 
     @Override
     public void onBindViewHolder(@NonNull MemberViewHolder holder, int position) {
-        String memberId = memberIds.get(position);
-        UserModel user = users.get(memberId);
+        MemberEntry entry = getItem(position);
+        String memberId = entry.memberId;
+        UserModel user = entry.user;
         String displayName = user == null || user.getUsername() == null
                 ? context.getString(R.string.group_unknown_member) : user.getUsername();
         if (memberId.equals(myUserId)) {
@@ -141,7 +157,13 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
 
     @Override
     public int getItemCount() {
-        return memberIds.size();
+        return super.getItemCount();
+    }
+
+    @Override
+    public long getItemId(int position) {
+        MemberEntry entry = getItem(position);
+        return entry.memberId != null ? entry.memberId.hashCode() : position;
     }
 
     static class MemberViewHolder extends RecyclerView.ViewHolder {
@@ -162,4 +184,42 @@ public class GroupMembersAdapter extends RecyclerView.Adapter<GroupMembersAdapte
             safetyButton = itemView.findViewById(R.id.member_safety_button);
         }
     }
+
+    static final class MemberEntry {
+        final String memberId;
+        final UserModel user;
+
+        MemberEntry(String memberId, UserModel user) {
+            this.memberId = memberId;
+            this.user = user;
+        }
+    }
+
+    private static final DiffUtil.ItemCallback<MemberEntry> MEMBER_DIFF =
+            new DiffUtil.ItemCallback<MemberEntry>() {
+                @Override
+                public boolean areItemsTheSame(@NonNull MemberEntry oldItem,
+                                               @NonNull MemberEntry newItem) {
+                    return oldItem.memberId != null
+                            && oldItem.memberId.equals(newItem.memberId);
+                }
+
+                @Override
+                public boolean areContentsTheSame(@NonNull MemberEntry oldItem,
+                                                  @NonNull MemberEntry newItem) {
+                    if (!oldItem.memberId.equals(newItem.memberId)) {
+                        return false;
+                    }
+                    UserModel oldUser = oldItem.user;
+                    UserModel newUser = newItem.user;
+                    if (oldUser == null && newUser == null) {
+                        return true;
+                    }
+                    if (oldUser == null || newUser == null) {
+                        return false;
+                    }
+                    return java.util.Objects.equals(oldUser.getUsername(), newUser.getUsername())
+                            && java.util.Objects.equals(oldUser.getUserId(), newUser.getUserId());
+                }
+            };
 }

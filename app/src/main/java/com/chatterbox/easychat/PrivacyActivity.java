@@ -291,6 +291,7 @@ public class PrivacyActivity extends BaseActivity {
     private void showPicker(int titleRes, String[] values, String[] labels, String current,
                             PickerCallback callback) {
         BottomSheetDialog dialog = new BottomSheetDialog(this);
+        dialog.getWindow().setWindowAnimations(R.style.DialogAnimation_EasyChat);
         ListView list = new ListView(this);
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_single_choice, labels));
         int checked = 0;

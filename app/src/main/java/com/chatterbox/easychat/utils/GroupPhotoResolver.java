@@ -3,6 +3,7 @@ package com.chatterbox.easychat.utils;
 import android.widget.ImageView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.chatterbox.easychat.R;
 
 /** Loads the stored group-photo path through Storage rules, or a legacy URL directly. */
@@ -63,6 +64,8 @@ public final class GroupPhotoResolver {
         target.setScaleType(ImageView.ScaleType.CENTER_CROP);
         Glide.with(target)
                 .load(url)
+                .override(512, 512)
+                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .placeholder(R.drawable.ic_group)
                 .error(R.drawable.ic_group)
                 .into(target);

@@ -86,6 +86,11 @@ public class MainActivity extends BaseActivity implements ChatFragment.ArchivedV
         getOnBackPressedDispatcher().addCallback(this, backToChatsCallback);
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
+            public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
+                // Tab indicator follows scroll offset rather than jumping on page selection.
+            }
+
+            @Override
             public void onPageSelected(int position) {
                 bottomNavigationView.setSelectedItemId(navItemForPage(position));
                 updateToolbarState();

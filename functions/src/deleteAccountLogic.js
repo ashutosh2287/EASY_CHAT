@@ -102,6 +102,28 @@ function removeGroupMembership(data, uid) {
   };
 }
 
+/** Deletes the user's starred messages collection in batches. */
+async function deleteStarredCollection(db, uid) {
+  const collRef = db.collection("users").doc(uid).collection("starred");
+  const snapshots = await collRef.get();
+  if (snapshots.empty) {
+    return;
+  }
+  const batch = db.batch();
+  let count = 0;
+  for (const doc of snapshots.docs) {
+    batch.delete(doc.ref);
+    count++;
+    if (count === 500) {
+      await batch.commit();
+      count = 0;
+    }
+  }
+  if (count > 0) {
+    await batch.commit();
+  }
+}
+
 module.exports = {
   DELETED_USER_ID,
   DELETED_LABEL,
@@ -112,4 +134,5 @@ module.exports = {
   anonymizeGroupMessage,
   cleanUidMaps,
   removeGroupMembership,
+  deleteStarredCollection,
 };

@@ -24,11 +24,13 @@ import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.Spinner;
 import android.widget.LinearLayout;
@@ -58,6 +60,12 @@ import com.chatterbox.easychat.model.GroupMessageModel;
 import com.chatterbox.easychat.model.GroupModel;
 import com.chatterbox.easychat.model.ImageMessage;
 import com.chatterbox.easychat.model.PendingImageMessage;
+import com.chatterbox.easychat.model.StarredMessage;
+import com.chatterbox.easychat.model.DisappearDurations;
+import com.chatterbox.easychat.utils.LiveMessageAnimator;
+import com.chatterbox.easychat.utils.Motion;
+import com.chatterbox.easychat.utils.MotionTokens;
+import com.chatterbox.easychat.utils.DraftPrefs;
 import com.chatterbox.easychat.model.PrivacySettings;
 import com.chatterbox.easychat.model.ReplyTo;
 import com.chatterbox.easychat.model.UserModel;
@@ -70,6 +78,7 @@ import com.chatterbox.easychat.repository.PresenceRepository;
 import com.chatterbox.easychat.repository.PrivacySettingsRepository;
 import com.chatterbox.easychat.repository.ReportRepository;
 import com.chatterbox.easychat.repository.UserRepository;
+import com.chatterbox.easychat.repository.StarredRepository;
 import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.utils.BlockedUsers;
@@ -161,12 +170,16 @@ public class ChatActivity extends BaseActivity {
     private final ChatImageUploader imageUploader = new ChatImageUploader();
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService linkExecutor = Executors.newSingleThreadExecutor();
+    /** Maps snapshot→model off the main thread for the initial page load. */
+    private final ExecutorService messageExecutor = Executors.newSingleThreadExecutor();
     private boolean generateLinkPreviews = true;
     private boolean readReceiptsEnabled = true;
     private final VoiceRecorder voiceRecorder = new VoiceRecorder();
     private final VoiceUploader voiceUploader = new VoiceUploader();
     private VoicePlaybackController voiceController;
     private final Handler voiceHandler = new Handler(Looper.getMainLooper());
+    /** Posts parsed-message results back to the UI thread. */
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ActivityResultLauncher<String> requestRecordAudio =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
                 if (granted) {
@@ -205,6 +218,7 @@ public class ChatActivity extends BaseActivity {
     String pendingReplyScrollMessageId;
     boolean isLoadingReplyTarget;
     int replyTargetPagesLoaded;
+    private final StarredRepository starredRepository = new StarredRepository();
     ImageButton sendMessageBtn;
     ImageButton recordVoiceBtn;
     LinearLayout recordingBar;
@@ -215,6 +229,11 @@ public class ChatActivity extends BaseActivity {
     ImageButton eventBtn;
     ImageButton backBtn;
     ImageButton groupInfoBtn;
+    ImageButton scrollToBottomBtn;
+    ImageView disappearingTimerIcon;
+    LinearLayout disappearingBanner;
+    TextView disappearingBannerText;
+    ImageButton disappearingBannerClose;
     ActivityResultLauncher<Intent> groupInfoLauncher;
     ActivityResultLauncher<PickVisualMediaRequest> pickImageLauncher;
     TextView otherUsername;
@@ -225,6 +244,8 @@ public class ChatActivity extends BaseActivity {
     ProgressBar loadingProgress;
     AvatarView imageView;
     LinearLayoutManager layoutManager;
+    LiveMessageAnimator liveAnimator;
+    float slideUpPx;
     ListenerRegistration messagesListener;
     ListenerRegistration typingListener;
     ListenerRegistration otherTypingListener;
@@ -312,6 +333,7 @@ public class ChatActivity extends BaseActivity {
 
         setContentView(R.layout.activity_chat);
         bindCommonViews();
+        restoreDraft();
 
         if (groupMode) {
             String name = getIntent().getStringExtra(EXTRA_GROUP_NAME);
@@ -341,12 +363,27 @@ public class ChatActivity extends BaseActivity {
         replyPreview = findViewById(R.id.reply_preview);
         replyCloseBtn = findViewById(R.id.reply_close_btn);
         replyCloseBtn.setOnClickListener(v -> clearReply());
-        String statusReply = groupMode ? null : getIntent().getStringExtra(EXTRA_STATUS_REPLY);
-        if (statusReply != null && !statusReply.isEmpty()) {
-            // Set before the TextWatcher is attached so the quoted reply does not
-            // emit a typing update on open.
-            messageInput.setText(statusReply);
+        String statusReplyText = groupMode ? null : null;
+        Bundle replyBundle = groupMode ? null : getIntent().getBundleExtra(EXTRA_STATUS_REPLY);
+        ReplyTo statusReply = null;
+        if (replyBundle != null) {
+            statusReply = new ReplyTo(
+                    replyBundle.getString("messageId"),
+                    replyBundle.getString("senderId"),
+                    replyBundle.getString("senderName"),
+                    replyBundle.getString("preview"),
+                    replyBundle.getString("type"),
+                    replyBundle.getString("thumbUrl"));
+        }
+        if (statusReply != null && statusReply.getPreview() != null) {
+            replyTarget = statusReply;
+            messageInput.setText(statusReply.getPreview());
             messageInput.setSelection(messageInput.getText().length());
+            if (replyBar != null) {
+                replySender.setText(statusReply.getSenderName());
+                replyPreview.setText(statusReply.getPreview());
+                showReplyBar();
+            }
         }
         sendMessageBtn = findViewById(R.id.message_send_btn);
         sendMessageBtn.setEnabled(false);
@@ -374,6 +411,10 @@ public class ChatActivity extends BaseActivity {
         });
         backBtn = findViewById(R.id.back_btn);
         groupInfoBtn = findViewById(R.id.group_info_btn);
+        disappearingTimerIcon = findViewById(R.id.disappearing_timer_icon);
+        disappearingBanner = findViewById(R.id.disappearing_banner);
+        disappearingBannerText = findViewById(R.id.disappearing_banner_text);
+        disappearingBannerClose = findViewById(R.id.disappearing_banner_close);
         // One shared trailing button: group details for group chats, in-chat
         // search for one-to-one chats. Keeping one anchor keeps the header and
         // the tappable contact-name block aligned in both modes.
@@ -419,6 +460,31 @@ public class ChatActivity extends BaseActivity {
             }
             sendMessageToUser(message);
         });
+        sendMessageBtn.setOnTouchListener((v, event) -> {
+            if (!Motion.enabled(this)) {
+                return false;
+            }
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.animate()
+                            .scaleX(0.9f)
+                            .scaleY(0.9f)
+                            .setDuration(MotionTokens.DURATION_FAST)
+                            .setInterpolator(MotionTokens.EASING_DECELERATE)
+                            .start();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(MotionTokens.DURATION_FAST)
+                            .setInterpolator(MotionTokens.EASING_DECELERATE)
+                            .start();
+                    break;
+            }
+            return false;
+        });
 
         messageInput.addTextChangedListener(new TextWatcher() {
             @Override
@@ -428,19 +494,56 @@ public class ChatActivity extends BaseActivity {
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 updateComposerButtons(s);
                 scheduleMyTypingStatusUpdate();
+                saveDraftIfNeeded(s.toString());
             }
 
             @Override
             public void afterTextChanged(Editable s) {}
         });
         updateComposerButtons(messageInput.getText());
+
+        disappearingBannerClose.setOnClickListener(v -> {
+            disappearingBanner.setVisibility(View.GONE);
+        });
     }
 
     private void updateComposerButtons(CharSequence text) {
         boolean hasText = text.toString().trim().length() > 0;
-        sendMessageBtn.setVisibility(hasText ? View.VISIBLE : View.GONE);
-        sendMessageBtn.setEnabled(hasText);
-        recordVoiceBtn.setVisibility(hasText ? View.GONE : View.VISIBLE);
+        if (!Motion.enabled(this)) {
+            sendMessageBtn.setVisibility(hasText ? View.VISIBLE : View.GONE);
+            sendMessageBtn.setEnabled(hasText);
+            recordVoiceBtn.setVisibility(hasText ? View.GONE : View.VISIBLE);
+            return;
+        }
+        if (hasText) {
+            sendMessageBtn.setEnabled(true);
+            crossFadeTo(sendMessageBtn, recordVoiceBtn);
+        } else {
+            sendMessageBtn.setEnabled(false);
+            crossFadeTo(recordVoiceBtn, sendMessageBtn);
+        }
+    }
+
+    /** Cross-fades from [from] to [to] with alpha only, 120 ms. */
+    private void crossFadeTo(View from, View to) {
+        if (from == null || to == null) {
+            return;
+        }
+        from.animate()
+                .alpha(0f)
+                .setDuration(MotionTokens.DURATION_FAST)
+                .setInterpolator(MotionTokens.EASING_DECELERATE)
+                .withEndAction(() -> {
+                    from.setVisibility(View.GONE);
+                    to.setAlpha(0f);
+                    to.setVisibility(View.VISIBLE);
+                    to.animate()
+                            .alpha(1f)
+                            .setDuration(MotionTokens.DURATION_FAST)
+                            .setInterpolator(MotionTokens.EASING_DECELERATE)
+                            .start();
+                })
+                .start();
     }
 
     /** Group mode needs the caller's display name before any message can be sent. */
@@ -514,6 +617,7 @@ public class ChatActivity extends BaseActivity {
                     eventBtn.setEnabled(!restricted);
                     recordVoiceBtn.setEnabled(!restricted);
                     updatePinnedBar();
+                    updateDisappearingMessagesUI();
 
                     UserRepository users = new UserRepository();
                     for (String memberId : group.getMembers()) {
@@ -530,9 +634,32 @@ public class ChatActivity extends BaseActivity {
                             if (adapter != null) {
                                 adapter.setMemberNames(groupMemberNames);
                             }
-                        });
-                    }
                 });
+            }
+        });
+    }
+
+    private void openContactInfoForMember(String memberId) {
+        if (groupMode) {
+            // For group members, we need to fetch the user model first
+            new UserRepository().getUser(memberId, task -> {
+                if (!task.isSuccessful() || task.getResult() == null || !task.getResult().exists()) {
+                    return;
+                }
+                UserModel member = task.getResult().toObject(UserModel.class);
+                if (member == null) {
+                    return;
+                }
+                Intent intent = new Intent(ChatActivity.this, ContactInfoActivity.class);
+                intent.putExtra(ContactInfoActivity.EXTRA_USER_ID, memberId);
+                intent.putExtra(ContactInfoActivity.EXTRA_USERNAME, member.getUsername());
+                intent.putExtra(ContactInfoActivity.EXTRA_CHATROOM_ID, groupId);
+                startActivity(intent);
+            });
+        } else {
+            // In 1-to-1, we can only open the other user's info
+            openContactInfo();
+        }
     }
 
     /** Opens the WhatsApp-style details screen for this one-to-one conversation. */
@@ -657,6 +784,8 @@ public class ChatActivity extends BaseActivity {
                 }
                 startMessageListener();
                 startTypingObserver();
+                restoreDraft();
+                updateDisappearingMessagesUI();
             }
         });
     }
@@ -665,9 +794,20 @@ public class ChatActivity extends BaseActivity {
         layoutManager = new LinearLayoutManager(this);
         layoutManager.setReverseLayout(true);
         recyclerView.setLayoutManager(layoutManager);
-        recyclerView.setItemAnimator(new DefaultItemAnimator());
+        slideUpPx = getResources().getDimensionPixelSize(R.dimen.spacing_2);
+        liveAnimator = new LiveMessageAnimator(slideUpPx, MotionTokens.EASING_DECELERATE);
+        if (Motion.enabled(this)) {
+            recyclerView.setItemAnimator(liveAnimator);
+        } else {
+            recyclerView.setItemAnimator(new DefaultItemAnimator());
+        }
         adapter = new ChatRecyclerAdapter(this, authRepository.currentUserId(), groupMode);
         adapter.setVoicePlaybackController(voiceController);
+        // Message rows size to content, so fixed-size is intentionally not set here.
+        recyclerView.setItemViewCacheSize(10);
+        RecyclerView.RecycledViewPool pool = new RecyclerView.RecycledViewPool();
+        recyclerView.setRecycledViewPool(pool);
+        adapter.setupRecycledViewPool(pool);
         voiceController.setListener((messageId, playing, positionMs, durationMs) ->
                 adapter.updateVoiceState(messageId, playing, positionMs, durationMs));
         adapter.setOnImageActionListener(new ChatRecyclerAdapter.OnImageActionListener() {
@@ -772,8 +912,45 @@ public class ChatActivity extends BaseActivity {
                 if (shouldLoadOlderMessages()) {
                     loadOlderMessages();
                 }
+                updateScrollToBottomButton();
             }
         });
+
+        scrollToBottomBtn = findViewById(R.id.scroll_to_bottom_btn);
+        if (scrollToBottomBtn != null) {
+            scrollToBottomBtn.setOnClickListener(v -> {
+                if (layoutManager != null) {
+                    layoutManager.scrollToPosition(0);
+                }
+            });
+            updateScrollToBottomButton();
+        }
+    }
+
+    private void updateScrollToBottomButton() {
+        if (scrollToBottomBtn == null || !Motion.enabled(this)) {
+            return;
+        }
+        boolean atBottom = isAtBottom();
+        if (atBottom) {
+            scrollToBottomBtn.animate()
+                    .alpha(0f)
+                    .translationY(slideUpPx)
+                    .setDuration(MotionTokens.DURATION_NORMAL)
+                    .setInterpolator(MotionTokens.EASING_DECELERATE)
+                    .withEndAction(() -> scrollToBottomBtn.setVisibility(View.GONE))
+                    .start();
+        } else if (scrollToBottomBtn.getVisibility() != View.VISIBLE) {
+            scrollToBottomBtn.setVisibility(View.VISIBLE);
+            scrollToBottomBtn.setAlpha(0f);
+            scrollToBottomBtn.setTranslationY(slideUpPx);
+            scrollToBottomBtn.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(MotionTokens.DURATION_NORMAL)
+                    .setInterpolator(MotionTokens.EASING_DECELERATE)
+                    .start();
+        }
     }
 
     @Override
@@ -1048,6 +1225,48 @@ public class ChatActivity extends BaseActivity {
         pinnedBar.setVisibility(View.VISIBLE);
     }
 
+    private void updateDisappearingMessagesUI() {
+        if (groupMode) {
+            if (currentGroup != null && currentGroup.hasDisappearingMessagesEnabled()) {
+                long disappearAfterSec = currentGroup.getDisappearAfterSecOrDefault();
+                String displayText = getString(R.string.disappearing_turned_on, DisappearDurations.toDisplayString(disappearAfterSec));
+                if (disappearingTimerIcon != null) {
+                    disappearingTimerIcon.setVisibility(View.VISIBLE);
+                }
+                if (disappearingBanner != null && disappearingBannerText != null) {
+                    disappearingBanner.setVisibility(View.VISIBLE);
+                    disappearingBannerText.setText(displayText);
+                }
+            } else {
+                if (disappearingTimerIcon != null) {
+                    disappearingTimerIcon.setVisibility(View.GONE);
+                }
+                if (disappearingBanner != null) {
+                    disappearingBanner.setVisibility(View.GONE);
+                }
+            }
+        } else {
+            if (chatroomModel != null && chatroomModel.hasDisappearingMessagesEnabled()) {
+                long disappearAfterSec = chatroomModel.getDisappearAfterSecOrDefault();
+                String displayText = getString(R.string.disappearing_turned_on, DisappearDurations.toDisplayString(disappearAfterSec));
+                if (disappearingTimerIcon != null) {
+                    disappearingTimerIcon.setVisibility(View.VISIBLE);
+                }
+                if (disappearingBanner != null && disappearingBannerText != null) {
+                    disappearingBanner.setVisibility(View.VISIBLE);
+                    disappearingBannerText.setText(displayText);
+                }
+            } else {
+                if (disappearingTimerIcon != null) {
+                    disappearingTimerIcon.setVisibility(View.GONE);
+                }
+                if (disappearingBanner != null) {
+                    disappearingBanner.setVisibility(View.GONE);
+                }
+            }
+        }
+    }
+
     void applyInitialGroupMessages(List<DocumentSnapshot> currentPage) {
         if (currentPage == null) {
             return;
@@ -1078,7 +1297,15 @@ public class ChatActivity extends BaseActivity {
         }
 
         updateGroupOldestCursor();
+        // Animate new live inserts only when the list was at the bottom and this is
+        // not the first load. Change animations stay off in the animator.
+        if (liveAnimator != null && hasLoadedInitialGroupMessages && wasAtBottom) {
+            liveAnimator.setAnimateInserts(true);
+        }
         refreshVisibleMessages();
+        if (liveAnimator != null) {
+            liveAnimator.setAnimateInserts(false);
+        }
         setLoadingProgress(false);
         markGroupReadIfNeeded();
 
@@ -1095,15 +1322,39 @@ public class ChatActivity extends BaseActivity {
         if (currentPage == null) {
             return;
         }
-
         boolean wasAtBottom = isAtBottom();
+        List<DocumentSnapshot> page = new ArrayList<>(currentPage);
+        // Parse snapshots off the main thread; apply results on the UI thread.
+        messageExecutor.execute(() -> {
+            List<ChatMessageModel> models = new ArrayList<>();
+            for (DocumentSnapshot snapshot : page) {
+                ChatMessageModel model = ChatMessageModel.from(snapshot);
+                if (model != null) {
+                    models.add(model);
+                }
+            }
+            mainHandler.post(() -> applyInitialMessagesOnMain(page, models, wasAtBottom));
+        });
+    }
+
+    private void applyInitialMessagesOnMain(List<DocumentSnapshot> page,
+                                            List<ChatMessageModel> models,
+                                            boolean wasAtBottom) {
+        Map<String, ChatMessageModel> byId = new HashMap<>();
+        for (ChatMessageModel model : models) {
+            String id = model.getDocumentId();
+            if (id != null) {
+                byId.put(id, model);
+            }
+        }
+
         Set<String> currentPageIds = new HashSet<>();
         List<String> nextOrder = new ArrayList<>();
 
-        for (DocumentSnapshot snapshot : currentPage) {
+        for (DocumentSnapshot snapshot : page) {
             String id = snapshot.getId();
             currentPageIds.add(id);
-            ChatMessageModel model = ChatMessageModel.from(snapshot);
+            ChatMessageModel model = byId.get(id);
             if (model != null) {
                 messagesById.put(id, model);
                 messageSnapshots.put(id, snapshot);
@@ -1128,7 +1379,15 @@ public class ChatActivity extends BaseActivity {
         }
 
         updateOldestCursor();
+        // Animate new live inserts only when the list was at the bottom and this is
+        // not the first load. Change animations stay off in the animator.
+        if (liveAnimator != null && hasLoadedInitialMessages && wasAtBottom) {
+            liveAnimator.setAnimateInserts(true);
+        }
         refreshVisibleMessages();
+        if (liveAnimator != null) {
+            liveAnimator.setAnimateInserts(false);
+        }
         setLoadingProgress(false);
         markChatroomReadIfNeeded();
 
@@ -1141,7 +1400,7 @@ public class ChatActivity extends BaseActivity {
         // Search results come from the same recent page, so this overrides the
         // default "jump to newest" behaviour only when a target was selected.
         scrollToPendingMessageIfLoaded();
-        hasMoreMessages = currentPage.size() == MessageRepository.PAGE_SIZE;
+        hasMoreMessages = page.size() == MessageRepository.PAGE_SIZE;
     }
 
     /** Jump to the message selected in in-chat search (searches the current page). */
@@ -1154,6 +1413,74 @@ public class ChatActivity extends BaseActivity {
             recyclerView.scrollToPosition(position);
             pendingScrollMessageId = null;
         }
+    }
+
+    /** Applies older 1-to-1 messages parsed off the main thread. */
+    private void applyOlderMessages(List<DocumentSnapshot> page,
+                                    List<ChatMessageModel> additions,
+                                    int firstVisible, int offset) {
+        Map<String, DocumentSnapshot> byId = new HashMap<>();
+        for (DocumentSnapshot snapshot : page) {
+            byId.put(snapshot.getId(), snapshot);
+        }
+        List<ChatMessageModel> filtered = new ArrayList<>();
+        for (ChatMessageModel model : additions) {
+            String id = model.getDocumentId();
+            if (id != null && !messagesById.containsKey(id)) {
+                messagesById.put(id, model);
+                DocumentSnapshot snapshot = byId.get(id);
+                if (snapshot != null) {
+                    messageSnapshots.put(id, snapshot);
+                }
+                messageOrder.add(id);
+                filtered.add(model);
+            }
+        }
+        if (!filtered.isEmpty()) {
+            messages.addAll(filtered);
+            adapter.addMessages(visible(filtered));
+            if (firstVisible != RecyclerView.NO_POSITION) {
+                layoutManager.scrollToPositionWithOffset(firstVisible, offset);
+            }
+        }
+        oldestCursor = page.get(page.size() - 1);
+        hasMoreMessages = page.size() == MessageRepository.PAGE_SIZE;
+        isLoadingOlderMessages = false;
+        setLoadingProgress(false);
+    }
+
+    /** Applies older group messages parsed off the main thread. */
+    private void applyOlderGroupMessages(List<DocumentSnapshot> page,
+                                         List<GroupMessageModel> additions,
+                                         int firstVisible, int offset) {
+        Map<String, DocumentSnapshot> byId = new HashMap<>();
+        for (DocumentSnapshot snapshot : page) {
+            byId.put(snapshot.getId(), snapshot);
+        }
+        List<GroupMessageModel> filtered = new ArrayList<>();
+        for (GroupMessageModel model : additions) {
+            String id = model.getDocumentId();
+            if (id != null && !groupMessagesById.containsKey(id)) {
+                groupMessagesById.put(id, model);
+                DocumentSnapshot snapshot = byId.get(id);
+                if (snapshot != null) {
+                    groupMessageSnapshots.put(id, snapshot);
+                }
+                groupMessageOrder.add(id);
+                filtered.add(model);
+            }
+        }
+        if (!filtered.isEmpty()) {
+            groupMessages.addAll(filtered);
+            adapter.addMessages(visible(filtered));
+            if (firstVisible != RecyclerView.NO_POSITION) {
+                layoutManager.scrollToPositionWithOffset(firstVisible, offset);
+            }
+        }
+        groupOldestCursor = page.get(page.size() - 1);
+        hasMoreGroupMessages = page.size() == GroupRepository.PAGE_SIZE;
+        isLoadingOlderGroupMessages = false;
+        setLoadingProgress(false);
     }
 
     /** Jumps to a quote target, paging older messages until it is found or capped. */
@@ -1331,29 +1658,18 @@ public class ChatActivity extends BaseActivity {
                 }
 
                 List<DocumentSnapshot> page = result.getDocuments();
-                List<ChatMessageModel> additions = new ArrayList<>();
-                for (DocumentSnapshot snapshot : page) {
-                    String id = snapshot.getId();
-                    ChatMessageModel model = ChatMessageModel.from(snapshot);
-                    if (model != null && !messagesById.containsKey(id)) {
-                        messagesById.put(id, model);
-                        messageSnapshots.put(id, snapshot);
-                        messageOrder.add(id);
-                        additions.add(model);
+                // Parse snapshots off the main thread; apply on the UI thread.
+                messageExecutor.execute(() -> {
+                    List<ChatMessageModel> additions = new ArrayList<>();
+                    for (DocumentSnapshot snapshot : page) {
+                        String id = snapshot.getId();
+                        ChatMessageModel model = ChatMessageModel.from(snapshot);
+                        if (model != null) {
+                            additions.add(model);
+                        }
                     }
-                }
-
-                oldestCursor = page.get(page.size() - 1);
-                if (!additions.isEmpty()) {
-                    messages.addAll(additions);
-                    adapter.addMessages(visible(additions));
-                    if (firstVisible != RecyclerView.NO_POSITION) {
-                        layoutManager.scrollToPositionWithOffset(firstVisible, offset);
-                    }
-                }
-                hasMoreMessages = page.size() == MessageRepository.PAGE_SIZE;
-                isLoadingOlderMessages = false;
-                setLoadingProgress(false);
+                    mainHandler.post(() -> applyOlderMessages(page, additions, firstVisible, offset));
+                });
             }
         });
     }
@@ -1395,29 +1711,18 @@ public class ChatActivity extends BaseActivity {
             }
 
             List<DocumentSnapshot> page = result.getDocuments();
-            List<GroupMessageModel> additions = new ArrayList<>();
-            for (DocumentSnapshot snapshot : page) {
-                String id = snapshot.getId();
-                if (!groupMessagesById.containsKey(id)) {
+            // Parse snapshots off the main thread; apply on the UI thread.
+            messageExecutor.execute(() -> {
+                List<GroupMessageModel> additions = new ArrayList<>();
+                for (DocumentSnapshot snapshot : page) {
+                    String id = snapshot.getId();
                     GroupMessageModel model = GroupMessageModel.from(snapshot);
-                    groupMessagesById.put(id, model);
-                    groupMessageSnapshots.put(id, snapshot);
-                    groupMessageOrder.add(id);
-                    additions.add(model);
+                    if (model != null) {
+                        additions.add(model);
+                    }
                 }
-            }
-
-            groupOldestCursor = page.get(page.size() - 1);
-            if (!additions.isEmpty()) {
-                groupMessages.addAll(additions);
-                adapter.addMessages(visible(additions));
-                if (firstVisible != RecyclerView.NO_POSITION) {
-                    layoutManager.scrollToPositionWithOffset(firstVisible, offset);
-                }
-            }
-            hasMoreGroupMessages = page.size() == GroupRepository.PAGE_SIZE;
-            isLoadingOlderGroupMessages = false;
-            setLoadingProgress(false);
+                mainHandler.post(() -> applyOlderGroupMessages(page, additions, firstVisible, offset));
+            });
         });
     }
 
@@ -1462,8 +1767,8 @@ public class ChatActivity extends BaseActivity {
         boolean pending = model instanceof PendingImageMessage;
         boolean canDelete = mine && !pending && MessageTombstone.canDelete(model.getTimestamp());
         List<String> options = new ArrayList<>();
-        // reply, react, forward, copy, edit, delete, report, clear, pin; -1 means absent.
-        final int[] indices = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
+        // reply, react, forward, copy, edit, delete, report, clear, pin, star, info; -1 means absent.
+        final int[] indices = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
         indices[0] = options.size();
         options.add(getString(R.string.reply_to_message));
         if (model.getReactions() != null) {
@@ -1498,6 +1803,12 @@ public class ChatActivity extends BaseActivity {
             indices[8] = options.size();
             options.add(getString(pinned ? R.string.unpin_message : R.string.pin_message));
         }
+        indices[9] = options.size();
+        options.add(starredLabel(model));
+        if (mine) {
+            indices[10] = options.size();
+            options.add(getString(R.string.message_info));
+        }
         new AlertDialog.Builder(this)
                 .setTitle(R.string.message_actions)
                 .setItems(options.toArray(new String[0]), (dialog, which) -> {
@@ -1519,9 +1830,232 @@ public class ChatActivity extends BaseActivity {
                         confirmClearChat();
                     } else if (which == indices[8]) {
                         togglePinnedMessage(model, !pinned);
+                    } else if (which == indices[9]) {
+                        toggleStar(model);
+                    } else if (which == indices[10]) {
+                        showMessageInfo(model);
                     }
                 })
                 .show();
+    }
+
+    private String starredLabel(DisplayMessage model) {
+        return getString(R.string.star);
+    }
+
+    private void toggleStar(DisplayMessage model) {
+        if (model.getDocumentId() == null) {
+            return;
+        }
+        String conversationId = groupMode ? groupId : chatroomId;
+        if (conversationId == null) {
+            return;
+        }
+        String kind = groupMode ? StarredMessage.KIND_GROUP : StarredMessage.KIND_CHATROOM;
+        String senderName = model.getSenderName() != null ? model.getSenderName() : "";
+        String type = model instanceof ChatMessageModel
+                ? ((ChatMessageModel) model).getType() : "text";
+        String preview = StarredMessage.previewFor(model);
+        starredRepository.isStarred(conversationId, model.getDocumentId())
+                .addOnCompleteListener(task -> {
+                    boolean already = task.isSuccessful() && task.getResult() != null
+                            && task.getResult();
+                    if (already) {
+                        starredRepository.unstar(conversationId, model.getDocumentId())
+                                .addOnFailureListener(e -> Log.e(TAG,
+                                        "Failed to unstar message", e));
+                    } else {
+                        starredRepository.star(conversationId, kind, model.getDocumentId(),
+                                model.getSenderId(), senderName, type, preview,
+                                model.getTimestamp())
+                                .addOnFailureListener(e -> Log.e(TAG,
+                                        "Failed to star message", e));
+                    }
+                });
+    }
+
+    private void showMessageInfo(DisplayMessage model) {
+        if (model == null || model.getDocumentId() == null) {
+            return;
+        }
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View view = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_message_info, null);
+        dialog.setContentView(view);
+
+        TextView sentAt = view.findViewById(R.id.info_sent_at);
+        TextView seenAt = view.findViewById(R.id.info_seen_at);
+        RecyclerView readByRecycler = view.findViewById(R.id.info_read_by_recycler);
+        TextView notReadYet = view.findViewById(R.id.info_not_read_yet);
+        TextView notShown = view.findViewById(R.id.info_not_shown);
+
+        Timestamp timestamp = model.getTimestamp();
+        if (timestamp != null) {
+            sentAt.setText(getString(R.string.sent_at, TimeFormatUtils.formatTime(timestamp)));
+        } else {
+            sentAt.setText(getString(R.string.sent_at, getString(R.string.unknown)));
+        }
+
+        if (groupMode) {
+            // Group: show Read by list
+            seenAt.setVisibility(View.GONE);
+            loadGroupReadInfo(model, readByRecycler, notReadYet);
+        } else {
+            // 1-to-1: show seen time
+            readByRecycler.setVisibility(View.GONE);
+            loadChatroomSeenTime(model, seenAt);
+        }
+
+        dialog.show();
+    }
+
+    private String otherUserId(List<String> userIds) {
+        if (userIds == null || userIds.size() != 2 || authRepository.currentUserId() == null) {
+            return null;
+        }
+        String myUid = authRepository.currentUserId();
+        if (Objects.equals(userIds.get(0), myUid)) {
+            return userIds.get(1);
+        }
+        if (Objects.equals(userIds.get(1), myUid)) {
+            return userIds.get(0);
+        }
+        return null;
+    }
+
+    private void loadChatroomSeenTime(DisplayMessage model, TextView seenAt) {
+        if (chatroomModel == null || chatroomModel.getLastRead() == null) {
+            seenAt.setText(getString(R.string.seen_at, getString(R.string.unknown)));
+            return;
+        }
+        String otherUserId = otherUserId(chatroomModel.getUserIds());
+        if (otherUserId == null) {
+            seenAt.setText(getString(R.string.seen_at, getString(R.string.unknown)));
+            return;
+        }
+        Timestamp lastRead = chatroomModel.getLastRead().get(otherUserId);
+        if (lastRead != null && model.getTimestamp() != null
+                && lastRead.toDate().getTime() >= model.getTimestamp().toDate().getTime()) {
+            seenAt.setText(getString(R.string.seen_at, TimeFormatUtils.formatTime(lastRead)));
+        } else {
+            seenAt.setText(getString(R.string.seen_at, getString(R.string.not_read_yet)));
+        }
+    }
+
+    private void loadGroupReadInfo(DisplayMessage model, RecyclerView recyclerView,
+                                   TextView notReadYet) {
+        if (currentGroup == null || currentGroup.getLastRead() == null
+                || currentGroup.getMembers() == null) {
+            return;
+        }
+        Map<String, Timestamp> lastReadMap = currentGroup.getLastRead();
+        List<String> members = currentGroup.getMembers();
+        String currentUserId = authRepository.currentUserId();
+
+        // Check if read receipts are enabled for current user
+        new PrivacySettingsRepository().getMine().addOnCompleteListener(task -> {
+            PrivacySettings privacy = task.isSuccessful() && task.getResult() != null
+                    ? task.getResult() : PrivacySettings.defaults();
+            boolean readReceiptsEnabled = privacy.isReadReceipts();
+
+            List<ReadByEntry> readEntries = new ArrayList<>();
+            List<String> notReadYetList = new ArrayList<>();
+
+            for (String memberId : members) {
+                if (memberId.equals(currentUserId)) {
+                    continue; // Skip self
+                }
+                Timestamp lastRead = lastReadMap.get(memberId);
+                if (lastRead != null && model.getTimestamp() != null
+                        && lastRead.toDate().getTime() >= model.getTimestamp().toDate().getTime()) {
+                    readEntries.add(new ReadByEntry(memberId, lastRead, true));
+                } else {
+                    notReadYetList.add(memberId);
+                }
+            }
+
+            List<ReadByEntry> readList = new ArrayList<>();
+            List<String> notReadList = new ArrayList<>();
+            for (ReadByEntry entry : readEntries) {
+                if (entry.isRead) {
+                    readList.add(entry);
+                } else {
+                    notReadList.add(entry.memberId);
+                }
+            }
+
+            ReadByAdapter adapter = new ReadByAdapter(readList, memberId -> openContactInfoForMember(memberId));
+            LinearLayoutManager lm = new LinearLayoutManager(this);
+            recyclerView.setLayoutManager(lm);
+            recyclerView.setAdapter(adapter);
+
+            if (readList.isEmpty()) {
+                notReadYet.setVisibility(View.VISIBLE);
+            } else {
+                notReadYet.setVisibility(View.GONE);
+            }
+        });
+    }
+
+    /** Simple entry for read-by list. */
+    private static class ReadByEntry {
+        final String memberId;
+        final Timestamp lastRead;
+        final boolean isRead;
+
+        ReadByEntry(String memberId, Timestamp lastRead, boolean isRead) {
+            this.memberId = memberId;
+            this.lastRead = lastRead;
+            this.isRead = isRead;
+        }
+    }
+
+    /** Adapter for read-by list. */
+    private static class ReadByAdapter extends RecyclerView.Adapter<ReadByAdapter.ViewHolder> {
+        private final List<ReadByEntry> items;
+        private final Consumer<String> onClick;
+
+        ReadByAdapter(List<ReadByEntry> items, Consumer<String> onClick) {
+            this.items = items;
+            this.onClick = onClick;
+        }
+
+        @NonNull
+        @Override
+        public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext())
+                    .inflate(android.R.layout.simple_list_item_2, parent, false);
+            return new ViewHolder(view);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
+            ReadByEntry entry = items.get(position);
+            holder.bind(entry);
+        }
+
+        @Override
+        public int getItemCount() {
+            return items.size();
+        }
+
+        class ViewHolder extends RecyclerView.ViewHolder {
+            ViewHolder(@NonNull View itemView) {
+                super(itemView);
+                itemView.setOnClickListener(v -> {
+                    int pos = getBindingAdapterPosition();
+                    if (pos != RecyclerView.NO_POSITION && onClick != null) {
+                        onClick.accept(items.get(pos).memberId);
+                    }
+                });
+            }
+
+            void bind(ReadByEntry entry) {
+                ((TextView) itemView.findViewById(android.R.id.text1))
+                        .setText(entry.memberId);
+                ((TextView) itemView.findViewById(android.R.id.text2))
+                        .setText(TimeFormatUtils.formatTime(entry.lastRead));
+            }
+        }
     }
 
     private void togglePinnedMessage(DisplayMessage model, boolean pin) {
@@ -1560,7 +2094,7 @@ public class ChatActivity extends BaseActivity {
         replyTarget = parsed;
         replySender.setText(parsed.getSenderName());
         replyPreview.setText(parsed.getPreview());
-        replyBar.setVisibility(View.VISIBLE);
+        showReplyBar();
         clearPendingReplyTarget();
         messageInput.requestFocus();
     }
@@ -1816,9 +2350,79 @@ public class ChatActivity extends BaseActivity {
 
     private void clearReply() {
         replyTarget = null;
-        if (replyBar != null) {
-            replyBar.setVisibility(View.GONE);
+        hideReplyBar();
+    }
+
+    private String draftConversationId() {
+        return groupMode ? groupId : chatroomId;
+    }
+
+    private void restoreDraft() {
+        String id = draftConversationId();
+        if (id == null || messageInput == null) {
+            return;
         }
+        String draft = DraftPrefs.getDraft(this, id);
+        if (draft != null && !draft.isEmpty()) {
+            messageInput.setText(draft);
+            messageInput.setSelection(draft.length());
+        }
+    }
+
+    private void saveDraftIfNeeded(String text) {
+        String id = draftConversationId();
+        if (id == null) {
+            return;
+        }
+        if (text == null || text.isEmpty()) {
+            DraftPrefs.clearDraft(this, id);
+            return;
+        }
+        DraftPrefs.saveDraft(this, id, text);
+    }
+
+    private void clearDraft() {
+        String id = draftConversationId();
+        if (id == null) {
+            return;
+        }
+        DraftPrefs.clearDraft(this, id);
+    }
+
+    private void showReplyBar() {
+        if (replyBar == null) {
+            return;
+        }
+        if (!Motion.enabled(this)) {
+            replyBar.setVisibility(View.VISIBLE);
+            return;
+        }
+        replyBar.setVisibility(View.VISIBLE);
+        replyBar.setAlpha(0f);
+        replyBar.setTranslationY(slideUpPx);
+        replyBar.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(MotionTokens.DURATION_NORMAL)
+                .setInterpolator(MotionTokens.EASING_DECELERATE)
+                .start();
+    }
+
+    private void hideReplyBar() {
+        if (replyBar == null) {
+            return;
+        }
+        if (!Motion.enabled(this)) {
+            replyBar.setVisibility(View.GONE);
+            return;
+        }
+        replyBar.animate()
+                .alpha(0f)
+                .translationY(slideUpPx)
+                .setDuration(MotionTokens.DURATION_NORMAL)
+                .setInterpolator(MotionTokens.EASING_DECELERATE)
+                .withEndAction(() -> replyBar.setVisibility(View.GONE))
+                .start();
     }
 
     private void clearPendingReplyTarget() {
@@ -2190,13 +2794,14 @@ public class ChatActivity extends BaseActivity {
                     });
 
             messageRepository.sendMessageWithServerTimestamp(chatroomId, trimmed, currentUserId,
-                    reply, false, preview, new OnCompleteListener<DocumentReference>() {
+                    reply, false, preview, chatroomModel != null ? chatroomModel.getDisappearAfterSecOrDefault() : 0L, new OnCompleteListener<DocumentReference>() {
                         @Override
                         public void onComplete(@NonNull Task<DocumentReference> task) {
                             isSendingMessage = false;
                             if (task.isSuccessful()) {
                                 messageInput.setText("");
                                 clearReply();
+                                clearDraft();
                                 updateMyTypingStatus(false);
                             } else {
                                 AndroidUtil.showToast(ChatActivity.this, R.string.failed_send_message);
@@ -2367,6 +2972,7 @@ public class ChatActivity extends BaseActivity {
         ListView list = new ListView(this);
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
         BottomSheetDialog sheet = new BottomSheetDialog(this);
+        sheet.getWindow().setWindowAnimations(R.style.DialogAnimation_EasyChat);
         sheet.setContentView(list);
         sheet.show();
     }

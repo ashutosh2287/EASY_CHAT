@@ -47,6 +47,7 @@ public class GroupMessageModel implements ImageMessage {
     private String eventLocation;
     private String eventNote;
     private Map<String, String> eventRsvp = new java.util.HashMap<>();
+    private Timestamp expireAt;          // server timestamp when message should expire (disappearing messages)
 
     public GroupMessageModel() {
     }
@@ -84,6 +85,7 @@ public class GroupMessageModel implements ImageMessage {
         model.setLinkPreview(LinkPreview.from(data.get("linkPreview")));
         model.setDurationMs(data.get("durationMs") instanceof Number
                 ? ((Number) data.get("durationMs")).longValue() : 0);
+        model.setExpireAt(asTimestamp(data.get("expireAt")));
         model.setPollQuestion(asString(data.get("question")));
         model.setPollOptions(asStringList(data.get("options")));
         model.setPollVotes(PollTally.parseVotes(data.get("votes")));
@@ -343,6 +345,21 @@ public class GroupMessageModel implements ImageMessage {
 
     public void setDurationMs(long durationMs) {
         this.durationMs = durationMs;
+    }
+
+    public Timestamp getExpireAt() {
+        return expireAt;
+    }
+
+    public void setExpireAt(Timestamp expireAt) {
+        this.expireAt = expireAt;
+    }
+
+    public boolean isExpired() {
+        if (expireAt == null) {
+            return false;
+        }
+        return expireAt.toDate().getTime() <= System.currentTimeMillis();
     }
 
     @Override

@@ -301,3 +301,95 @@ test("group photos: invalid content, size, or uploader metadata is rejected", as
   await assertFails(uploadGroupPhoto(alice, ALICE, { size: 5 * 1024 * 1024 }));
   await assertFails(uploadGroupPhoto(alice, BOB));
 });
+
+// ============================================================
+// Status media: statusMedia/{ownerId}/{fileName}
+// ============================================================
+
+const STATUS_MAIN = `statusMedia/${ALICE}/s1.jpg`;
+const STATUS_THUMB = `statusMedia/${ALICE}/s1_thumb.jpg`;
+const STATUS_MAIN_BOB = `statusMedia/${BOB}/s2.jpg`;
+
+function uploadStatusMedia(context, path, ownerId, overrides = {}) {
+  return new Promise((resolve, reject) => {
+    const task = context.storage().ref(path).put(jpeg(overrides.size), {
+      contentType: overrides.contentType || "image/jpeg",
+      customMetadata: { ownerId: overrides.ownerId === undefined ? ownerId : overrides.ownerId },
+    });
+    task.then(resolve, reject);
+  });
+}
+
+test("status media: owner can upload main image and thumb", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertSucceeds(uploadStatusMedia(alice, STATUS_MAIN, ALICE));
+  await assertSucceeds(uploadStatusMedia(alice, STATUS_THUMB, ALICE, { size: 50 * 1024 }));
+});
+
+test("status media: owner can read own files, contact can read, stranger cannot", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  const bob = testEnv.authenticatedContext(BOB);
+  await assertSucceeds(uploadStatusMedia(alice, STATUS_MAIN, ALICE));
+  await assertSucceeds(uploadStatusMedia(alice, STATUS_THUMB, ALICE, { size: 50 * 1024 }));
+  await assertSucceeds(alice.storage().ref(STATUS_MAIN).getDownloadURL());
+  await assertSucceeds(bob.storage().ref(STATUS_MAIN).getDownloadURL());
+  await assertFails(testEnv.authenticatedContext(MALLORY).storage().ref(STATUS_MAIN).getDownloadURL());
+});
+
+test("status media: blocked contact cannot read", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  const bob = testEnv.authenticatedContext(BOB);
+  await assertSucceeds(uploadStatusMedia(alice, STATUS_MAIN, ALICE));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`users/${ALICE}/blocked/${BOB}`).set({
+      blockedUid: BOB, createdAt: new Date(),
+    });
+  });
+  await assertFails(bob.storage().ref(STATUS_MAIN).getDownloadURL());
+});
+
+test("status media: non-owner cannot upload", async () => {
+  const bob = testEnv.authenticatedContext(BOB);
+  const mallory = testEnv.authenticatedContext(MALLORY);
+  await assertFails(uploadStatusMedia(bob, STATUS_MAIN, ALICE));
+  await assertFails(uploadStatusMedia(mallory, STATUS_MAIN_BOB, MALLORY));
+});
+
+test("status media: wrong path is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertFails(uploadStatusMedia(alice, "statusMedia/alice/s1.png", ALICE));
+  await assertFails(uploadStatusMedia(alice, "statusMedia/alice/s1_thumb.png", ALICE));
+  await assertFails(uploadStatusMedia(alice, "statusMedia/alice/sub/s1.jpg", ALICE));
+});
+
+test("status media: oversize main file (> 1 MiB) is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertFails(uploadStatusMedia(alice, STATUS_MAIN, ALICE, { size: 1 * 1024 * 1024 + 1 }));
+});
+
+test("status media: oversize thumb (> 100 KiB) is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertFails(uploadStatusMedia(alice, STATUS_THUMB, ALICE, { size: 100 * 1024 + 1 }));
+});
+
+test("status media: wrong content type is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertFails(uploadStatusMedia(alice, STATUS_MAIN, ALICE, { contentType: "video/mp4" }));
+  await assertFails(uploadStatusMedia(alice, STATUS_THUMB, ALICE, { contentType: "text/plain" }));
+});
+
+test("status media: metadata ownerId must match auth uid", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertFails(uploadStatusMedia(alice, STATUS_MAIN, BOB));
+});
+
+test("status media: owner can delete own file", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertSucceeds(uploadStatusMedia(alice, STATUS_MAIN, ALICE));
+  await assertSucceeds(alice.storage().ref(STATUS_MAIN).delete());
+});
+
+test("status media: unrelated paths stay closed", async () => {
+  const alice = testEnv.authenticatedContext(ALICE);
+  await assertFails(uploadStatusMedia(alice, "secret/leak.jpg", ALICE));
+});

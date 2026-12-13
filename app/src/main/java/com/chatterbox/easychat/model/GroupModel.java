@@ -56,6 +56,7 @@ public class GroupModel {
     private String pinnedMessageId;
     private String description;
     private boolean adminsOnly;
+    private Long disappearAfterSec;            // 0, 86400, 604800, 7776000; null = 0 (off)
 
     public GroupModel() {
     }
@@ -93,6 +94,7 @@ public class GroupModel {
         model.setDescription(asString(data.get("description")));
         model.setAdminsOnly(data.get("adminsOnly") instanceof Boolean
                 && (Boolean) data.get("adminsOnly"));
+        model.setDisappearAfterSec(asLong(data.get("disappearAfterSec")));
         return model;
     }
 
@@ -419,6 +421,25 @@ public class GroupModel {
         this.adminsOnly = adminsOnly;
     }
 
+    public Long getDisappearAfterSec() {
+        return disappearAfterSec;
+    }
+
+    public void setDisappearAfterSec(Long disappearAfterSec) {
+        if (disappearAfterSec != null && !DisappearDurations.isAllowed(disappearAfterSec)) {
+            throw new IllegalArgumentException("Invalid disappearAfterSec value");
+        }
+        this.disappearAfterSec = disappearAfterSec;
+    }
+
+    public long getDisappearAfterSecOrDefault() {
+        return disappearAfterSec != null ? disappearAfterSec : DisappearDurations.OFF;
+    }
+
+    public boolean hasDisappearingMessagesEnabled() {
+        return getDisappearAfterSecOrDefault() > 0;
+    }
+
     public String getCreatedBy() {
         return createdBy;
     }
@@ -567,6 +588,20 @@ public class GroupModel {
             }
         }
         return result;
+    }
+
+    private static Long asLong(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String) {
+            try {
+                return Long.parseLong((String) value);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static Timestamp asTimestamp(Object value) {

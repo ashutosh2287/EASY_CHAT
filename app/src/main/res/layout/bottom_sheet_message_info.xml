@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_4">
+
+    <TextView
+        android:id="@+id/info_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/message_info"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+        android:paddingBottom="@dimen/spacing_2" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/colorOutlineVariant"
+        android:layout_marginBottom="@dimen/spacing_3" />
+
+    <TextView
+        android:id="@+id/info_sent_at"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:paddingBottom="@dimen/spacing_2" />
+
+    <TextView
+        android:id="@+id/info_seen_at"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:paddingBottom="@dimen/spacing_2" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/info_read_by_recycler"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/info_not_read_yet"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/not_read_yet"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone"
+        android:paddingTop="@dimen/spacing_2" />
+
+    <TextView
+        android:id="@+id/info_not_shown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/not_shown"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone"
+        android:paddingTop="@dimen/spacing_2" />
+
+</LinearLayout>

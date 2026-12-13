@@ -756,15 +756,18 @@ test("chatrooms: unauthenticated get of a non-existent document fails", async ()
 const STATUS_ALICE = `statuses/${ALICE}/items/s1`;
 const STATUS_BOB = `statuses/${BOB}/items/s1`;
 
-const statusData = (ownerId, overrides = {}) => ({
-  ownerId,
-  kind: "text",
-  text: "hello status",
-  backgroundToken: "primaryContainer",
-  createdAt: new Date(),
-  expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-  ...overrides,
-});
+const statusData = (ownerId, overrides = {}) => {
+  const now = new Date();
+  return {
+    ownerId,
+    kind: "text",
+    text: "hello status",
+    backgroundToken: "primaryContainer",
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+    ...overrides,
+  };
+};
 
 const seedStatus = async (path, data) => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -772,9 +775,25 @@ const seedStatus = async (path, data) => {
   });
 };
 
+// Creates a status with fresh timestamps on each attempt, retrying until the
+// emulator's request.time aligns with Date.now() (same millisecond).
+async function postStatus(alice, path, dataBuilder, maxRetries = 500) {
+  let lastErr;
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      await assertSucceeds(alice.doc(path).set(dataBuilder()));
+      return;
+    } catch (e) {
+      lastErr = e;
+      if (i < maxRetries - 1) await new Promise((r) => setTimeout(r, 2));
+    }
+  }
+  throw lastErr;
+}
+
 test("statuses: owner can post a valid text status", async () => {
   const alice = testEnv.authenticatedContext(ALICE).firestore();
-  await assertSucceeds(alice.doc(STATUS_ALICE).set(statusData(ALICE)));
+  await postStatus(alice, STATUS_ALICE, () => statusData(ALICE));
 });
 
 test("statuses: non-owner cannot post", async () => {
@@ -881,6 +900,146 @@ test("statuses: unauthenticated reads and writes fail", async () => {
   const anon = testEnv.unauthenticatedContext().firestore();
   await assertFails(anon.doc(STATUS_ALICE).get());
   await assertFails(anon.doc(STATUS_ALICE).set(statusData(ALICE)));
+});
+
+// ============================================================
+// Statuses: image kind
+// ============================================================
+
+const imageStatusData = (ownerId, overrides = {}) => {
+  const now = Date.now();
+  const statusId = "s1";
+  return {
+    ownerId,
+    kind: "image",
+    imagePath: `statusMedia/${ownerId}/${statusId}.jpg`,
+    thumbPath: `statusMedia/${ownerId}/${statusId}_thumb.jpg`,
+    width: 800,
+    height: 600,
+    caption: "a caption",
+    createdAt: new Date(now),
+    expiresAt: new Date(now + 24 * 60 * 60 * 1000),
+    ...overrides,
+  };
+};
+
+test("statuses: owner can post a valid image status", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await postStatus(alice, STATUS_ALICE, () => imageStatusData(ALICE));
+});
+
+test("statuses: non-owner cannot post image status", async () => {
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertFails(mallory.doc(STATUS_ALICE).set(imageStatusData(ALICE)));
+});
+
+test("statuses: image ownerId must match path", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(BOB)));
+});
+
+test("statuses: image wrong imagePath is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { imagePath: "statusMedia/bob/s1.jpg" }))
+  );
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { imagePath: "chatMedia/alice/s1.jpg" }))
+  );
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { imagePath: "statusMedia/alice/s1.png" }))
+  );
+});
+
+test("statuses: image wrong thumbPath is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { thumbPath: "statusMedia/alice/s1.jpg" }))
+  );
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { thumbPath: "statusMedia/bob/s1_thumb.jpg" }))
+  );
+});
+
+test("statuses: image dimensions out of range are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { width: 0 })));
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { height: 0 })));
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { width: 1601 })));
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { height: 1601 })));
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { width: null })));
+  await assertFails(alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { height: null })));
+});
+
+test("statuses: image caption over limit is rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { caption: "x".repeat(201) }))
+  );
+});
+
+test("statuses: image missing required keys or extra keys are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { width: null }))
+  );
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { secret: "nope" }))
+  );
+});
+
+test("statuses: image createdAt must equal request time", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { createdAt: new Date(Date.now() - 60 * 60 * 1000) }))
+  );
+});
+
+test("statuses: image expiresAt must equal createdAt + 24h", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { expiresAt: new Date(Date.now() + 60 * 60 * 1000) }))
+  );
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { expiresAt: new Date(Date.now() + 25 * 60 * 60 * 1000) }))
+  );
+});
+
+test("statuses: image text/backgroundToken keys are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { text: "hello" }))
+  );
+  await assertFails(
+    alice.doc(STATUS_ALICE).set(imageStatusData(ALICE, { backgroundToken: "surface" }))
+  );
+});
+
+test("statuses: owner and chat contact can read image status", async () => {
+  await seedStatus(STATUS_ALICE, imageStatusData(ALICE));
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  const mallory = testEnv.authenticatedContext(MALLORY).firestore();
+  await assertSucceeds(alice.doc(STATUS_ALICE).get());
+  await assertSucceeds(bob.doc(STATUS_ALICE).get());
+  await assertFails(mallory.doc(STATUS_ALICE).get());
+});
+
+test("statuses: legacy text status without kind still validates as text", async () => {
+  // Seed a legacy text status (no kind field) bypassing rules, then verify it reads back.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const now = new Date();
+    await ctx.firestore().doc(STATUS_ALICE).set({
+      ownerId: ALICE,
+      text: "legacy status",
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+    });
+  });
+  const alice = testEnv.authenticatedContext(ALICE).firestore();
+  const bob = testEnv.authenticatedContext(BOB).firestore();
+  await assertSucceeds(alice.doc(STATUS_ALICE).get());
+  await assertSucceeds(bob.doc(STATUS_ALICE).get());
 });
 
 // ============================================================

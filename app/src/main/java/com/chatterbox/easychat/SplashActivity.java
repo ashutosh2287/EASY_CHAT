@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import com.chatterbox.easychat.model.UserModel;
@@ -114,8 +116,24 @@ public class SplashActivity extends BaseActivity {
     }
 
     private void startDefaultFlow() {
+        boolean loggedIn = authRepository.isLoggedIn();
+        // SharedPreferences read is a disk hit on first call; do it off the main thread so
+        // cold start isn't blocked before the first frame.
+        new Thread(() -> {
+            boolean onboardingDone = OnboardingPrefs.isDone(this);
+            int dest = OnboardingPrefs.nextDestination(loggedIn, onboardingDone);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (isFinishing()) {
+                    return;
+                }
+                launchDestination(dest);
+            });
+        }).start();
+    }
+
+    private void launchDestination(int dest) {
         Class<?> target;
-        switch (OnboardingPrefs.nextDestination(authRepository.isLoggedIn(), OnboardingPrefs.isDone(this))) {
+        switch (dest) {
             case OnboardingPrefs.DEST_MAIN:
                 target = MainActivity.class;
                 break;

@@ -122,4 +122,11 @@ public abstract class BaseActivity extends AppCompatActivity {
     public void applyThemeChange() {
         recreate();
     }
+
+    @Override
+    public void finish() {
+        // Consistent exit transition for all screens: fade-out, 250 ms.
+        overridePendingTransition(0, R.anim.dialog_exit);
+        super.finish();
+    }
 }

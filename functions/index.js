@@ -1,6 +1,7 @@
 "use strict";
 
 const { onDocumentCreated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const { initializeApp } = require("firebase-admin/app");
@@ -12,6 +13,8 @@ const { getStorage } = require("firebase-admin/storage");
 const logic = require("./src/notificationLogic");
 const deletion = require("./src/deleteAccountLogic");
 const avatar = require("./src/avatarAccessLogic");
+const expiry = require("./src/statusExpiryLogic");
+const disappearing = require("./src/disappearingMessagesLogic");
 
 initializeApp();
 
@@ -416,12 +419,35 @@ async function deleteProfilePhoto(uid) {
   }
 }
 
+async function deleteStatusMedia(uid) {
+  try {
+    const [files] = await getStorage().bucket().getFiles({
+      prefix: `statusMedia/${uid}/`,
+    });
+    for (const file of files) {
+      try {
+        await file.delete({ ignoreNotFound: true });
+      } catch (error) {
+        logger.warn("Could not delete expired status media file", {
+          uid, file: file.name, error: String(error),
+        });
+      }
+    }
+  } catch (error) {
+    logger.warn("Could not list status media files during account deletion", {
+      uid, error: String(error),
+    });
+  }
+}
+
 async function deleteAccountData(uid) {
   const writes = [];
   await collectAccountDeletes(writes, uid);
   await collectConversationUpdates(writes, uid);
   await commitWrites(writes);
   await deleteProfilePhoto(uid);
+  await deleteStatusMedia(uid);
+  await deletion.deleteStarredCollection(db, uid);
 }
 
 exports.deleteAccount = onCall(
@@ -445,6 +471,284 @@ exports.deleteAccount = onCall(
     } catch (error) {
       logger.error("Account deletion failed", { uid, error: String(error) });
       throw new HttpsError("internal", "Could not delete the account. Please try again.");
+  }
+}
+);
+
+// ---------------------------------------------------------------------------
+// Delete message Storage files when a message document is deleted.
+// Handles disappearing messages cleanup and manual deletions.
+// ---------------------------------------------------------------------------
+
+async function deleteMessageStorageFiles(messageData) {
+  const filesToDelete = [];
+  
+  // Image files
+  if (messageData.storagePath) {
+    filesToDelete.push(messageData.storagePath);
+  }
+  if (messageData.thumbPath) {
+    filesToDelete.push(messageData.thumbPath);
+  }
+  
+  // Voice files
+  if (messageData.storagePath && messageData.type === "voice") {
+    filesToDelete.push(messageData.storagePath);
+  }
+  
+  if (filesToDelete.length > 0) {
+    await disappearing.deleteStorageFiles(filesToDelete);
+  }
+}
+
+exports.onChatMessageDeleted = onDocumentDeleted(
+  "chatrooms/{chatroomId}/chats/{messageId}",
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      return;
     }
+    const message = snapshot.data() || {};
+    await deleteMessageStorageFiles(message);
   }
 );
+
+exports.onGroupMessageDeleted = onDocumentDeleted(
+  "groups/{groupId}/messages/{messageId}",
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      return;
+    }
+    const message = snapshot.data() || {};
+    await deleteMessageStorageFiles(message);
+  }
+);
+
+// ---------------------------------------------------------------------------
+// System message helper for disappearing messages setting changes.
+// ---------------------------------------------------------------------------
+
+function sendDisappearSettingSystemMessage(chatType, chatId, actorId, actorName, disappearAfterSec) {
+  const text = disappearAfterSec === 0
+    ? `${actorName} turned off disappearing messages`
+    : `${actorName} turned on disappearing messages (${DisappearDurations.toDisplayString(disappearAfterSec)})`;
+  
+  const messageData = {
+    senderId: "system",
+    senderName: "System",
+    timestamp: FieldValue.serverTimestamp(),
+    type: "system",
+    systemEvent: "disappearSettingChanged",
+    targetUserId: "", // Not targeting a specific user
+    disappearSetting: {
+      disappearAfterSec,
+      changedBy: { id: actorId, name: actorName }
+    }
+  };
+  
+  if (chatType === "chatroom") {
+    return db.collection("chatrooms").doc(chatId).collection("chats").add(messageData);
+  } else {
+    return db.collection("groups").doc(chatId).collection("messages").add(messageData);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Disappearing messages: set expireAt on message creation.
+// Runs on message creation in chatrooms and groups with disappearAfterSec > 0.
+// ---------------------------------------------------------------------------
+
+async function setExpireAtForMessage(messageRef, disappearAfterSec) {
+  if (!disappearAfterSec || disappearAfterSec <= 0) {
+    return;
+  }
+  try {
+    const expireAt = new Date(FieldValue.serverTimestamp().toMillis() + disappearAfterSec * 1000);
+    // Note: FieldValue.serverTimestamp() can't be used in arithmetic directly.
+    // We'll use a timestamp from the server. Since we can't get the exact server time
+    // from the trigger, we'll use the current time as an approximation.
+    // For exact timing, we'd need to use a transaction or a separate approach.
+    // For now, we'll set expireAt to a timestamp calculated from the current time.
+    // This is an approximation; the exact time will be within milliseconds of the server time.
+    const now = Date.now();
+    const expireAtMs = now + disappearAfterSec * 1000;
+    await messageRef.update({ expireAt: new Date(expireAtMs) });
+    logger.info("Set expireAt for disappearing message", {
+      messageId: messageRef.id,
+      disappearAfterSec,
+      expireAtMs
+    });
+  } catch (error) {
+    logger.error("Failed to set expireAt", { error: String(error) });
+  }
+}
+
+exports.onChatMessageCreatedDisappearing = onDocumentCreated(
+  "chatrooms/{chatroomId}/chats/{messageId}",
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      return;
+    }
+    const message = snapshot.data() || {};
+    if (message.type === "system" || message.systemEvent) {
+      return;
+    }
+
+    const chatroomId = event.params.chatroomId;
+    const messageId = event.params.messageId;
+    const messageRef = snapshot.ref;
+
+    const roomSnapshot = await db.doc(`chatrooms/${chatroomId}`).get();
+    if (!roomSnapshot.exists) {
+      return;
+    }
+    const room = roomSnapshot.data() || {};
+    const disappearAfterSec = room.disappearAfterSec || 0;
+    if (disappearAfterSec <= 0) {
+      return;
+    }
+
+    // Check if expireAt is already set
+    if (message.expireAt) {
+      return;
+    }
+
+    // Use a transaction to set expireAt
+    await db.runTransaction(async (transaction) => {
+      const msgSnap = await transaction.get(messageRef);
+      if (!msgSnap.exists || msgSnap.data().expireAt) {
+        return;
+      }
+      const expireAtMs = Date.now() + disappearAfterSec * 1000;
+      transaction.update(messageRef, { expireAt: new Date(expireAtMs) });
+    });
+  }
+);
+
+exports.onGroupMessageCreatedDisappearing = onDocumentCreated(
+  "groups/{groupId}/messages/{messageId}",
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      return;
+    }
+    const message = snapshot.data() || {};
+    if (message.type === "system" || message.systemEvent) {
+      return;
+    }
+
+    const groupId = event.params.groupId;
+    const messageId = event.params.messageId;
+    const messageRef = snapshot.ref;
+
+    const groupSnapshot = await db.doc(`groups/${groupId}`).get();
+    if (!groupSnapshot.exists) {
+      return;
+    }
+    const group = groupSnapshot.data() || {};
+    const disappearAfterSec = group.disappearAfterSec || 0;
+    if (disappearAfterSec <= 0) {
+      return;
+    }
+
+    // Check if expireAt is already set
+    if (message.expireAt) {
+      return;
+    }
+
+    // Use a transaction to set expireAt
+    await db.runTransaction(async (transaction) => {
+      const msgSnap = await transaction.get(messageRef);
+      if (!msgSnap.exists || msgSnap.data().expireAt) {
+        return;
+      }
+      const expireAtMs = Date.now() + disappearAfterSec * 1000;
+      transaction.update(messageRef, { expireAt: new Date(expireAtMs) });
+    });
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Status expiry cleanup: runs every 6 hours.
+// Deletes status docs with expiresAt < now, their Storage files, and views.
+// ---------------------------------------------------------------------------
+
+async function deleteStorageFiles(filePaths) {
+  const bucket = getStorage().bucket();
+  for (const path of filePaths) {
+    try {
+      await bucket.file(path).delete({ ignoreNotFound: true });
+    } catch (error) {
+      logger.warn("Could not delete expired status file", { path, error: String(error) });
+    }
+  }
+}
+
+async function deleteViewsSubcollections(statusRefs) {
+  const writes = [];
+  for (const ref of statusRefs) {
+    const snapshot = await ref.collection("views").get();
+    for (const view of snapshot.docs) {
+      writes.push({ ref: view.ref, type: "delete" });
+    }
+  }
+  for (const group of expiry.chunk(writes)) {
+    const batch = db.batch();
+    for (const write of group) {
+      batch.delete(write.ref);
+    }
+    await batch.commit();
+  }
+}
+
+async function deleteStatusDocs(statusRefs) {
+  for (const group of expiry.chunk(statusRefs)) {
+    const batch = db.batch();
+    for (const ref of group) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
+}
+
+exports.cleanupExpiredStatuses = onSchedule(
+  { schedule: "0 */6 * * *", timezone: "UTC" },
+  async () => {
+    const now = Date.now();
+    logger.info("Starting status expiry cleanup", { now });
+
+    // collectionGroup query across all statuses/{ownerId}/items collections.
+    // Requires a composite index on `expiresAt` in the `items` collection group.
+    const snapshot = await db.collectionGroup("items")
+      .where("expiresAt", "<", new Date(now))
+      .get();
+
+    const expired = [];
+    for (const doc of snapshot.docs) {
+      if (expiry.isExpired(doc.data(), now)) {
+        expired.push(doc);
+      }
+    }
+
+    if (expired.length === 0) {
+      logger.info("No expired statuses found", { now });
+      return { deleted: 0 };
+    }
+
+    const plan = expiry.buildDeletePlan(expired);
+
+    // Delete views subcollections first, then docs, then storage files.
+    await deleteViewsSubcollections(plan.docs);
+    await deleteStatusDocs(plan.docs);
+    await deleteStorageFiles(plan.files);
+
+    logger.info("Status expiry cleanup complete", {
+      deleted: expired.length,
+      files: plan.files.length,
+    });
+    return { deleted: expired.length, files: plan.files.length };
+  }
+);
+

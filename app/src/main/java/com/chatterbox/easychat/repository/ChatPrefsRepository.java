@@ -19,6 +19,9 @@ import java.util.Map;
 /** Owner-only chat preferences; one document per conversation id. */
 public class ChatPrefsRepository {
 
+    /** Cap the prefs mirror so a long-lived account never re-reads the whole collection. */
+    private static final int CHAT_PREFS_OBSERVE_LIMIT = 100;
+
     private final FirebaseFirestore db;
 
     public ChatPrefsRepository() {
@@ -31,7 +34,12 @@ public class ChatPrefsRepository {
     }
 
     public ListenerRegistration observeChatPrefs(String uid, EventListener<QuerySnapshot> listener) {
-        return getChatPrefs(uid).addSnapshotListener(listener);
+        return observeChatPrefs(uid, CHAT_PREFS_OBSERVE_LIMIT, listener);
+    }
+
+    public ListenerRegistration observeChatPrefs(String uid, int limit,
+                                                 EventListener<QuerySnapshot> listener) {
+        return getChatPrefs(uid).limit(limit).addSnapshotListener(listener);
     }
 
     public Task<Void> setPinned(String uid, String conversationId, boolean pinned) {

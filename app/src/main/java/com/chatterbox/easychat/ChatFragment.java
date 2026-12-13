@@ -47,6 +47,8 @@ import com.chatterbox.easychat.utils.BlockedUsers;
 import com.chatterbox.easychat.utils.ChatListMerger;
 import com.chatterbox.easychat.utils.ChatNotificationPrefs;
 import com.chatterbox.easychat.utils.GroupUnreadFallback;
+import com.chatterbox.easychat.utils.Motion;
+import com.chatterbox.easychat.utils.MotionTokens;
 import com.chatterbox.easychat.utils.MuteDurations;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
@@ -64,10 +66,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import android.os.Handler;
+import android.os.Looper;
 
 public class ChatFragment extends Fragment {
 
     private static final String TAG = "ChatFragment";
+
+    /** Bounded reads for the Chats list: never pull more than these docs per source. */
+    private static final int CHAT_LIST_CHATROOMS_LIMIT = 100;
+    private static final int CHAT_LIST_GROUPS_LIMIT = 50;
+    private static final int CHAT_LIST_PREFS_LIMIT = 100;
     private static final String KEY_ARCHIVED_VIEW = "archivedView";
 
     interface ArchivedViewListener {
@@ -87,6 +99,8 @@ public class ChatFragment extends Fragment {
     ChipGroup filterChips;
     TextInputEditText chatSearchInput;
     FloatingActionButton searchFab;
+    int lastFabScrollDy;
+    boolean fabVisible = true;
     ProgressBar loadingProgress;
     View loadingPlaceholder;
     AlphaAnimation loadingPulse;
@@ -115,6 +129,11 @@ public class ChatFragment extends Fragment {
     private String searchQuery = "";
     private ChatListMerger.Filter activeFilter = ChatListMerger.Filter.ALL;
     private final Set<String> unarchiving = new HashSet<>();
+    /** Single background thread for the pure chat-list merge; results post to the UI thread. */
+    private final ExecutorService chatListExecutor = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "chat-list-merge"); t.setDaemon(true); return t; });
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /** Guards against stale background merge results overwriting a newer publish. */
+    private int chatListPublishGeneration;
 
     public ChatFragment() {
     }
@@ -147,8 +166,8 @@ public class ChatFragment extends Fragment {
         chatSearchInput = view.findViewById(R.id.chat_search_input);
         loadingProgress = view.findViewById(R.id.loading_progress);
         loadingPlaceholder = view.findViewById(R.id.loading_placeholder);
-        loadingPulse = new AlphaAnimation(0.45f, 1f);
-        loadingPulse.setDuration(650L);
+        loadingPulse = new AlphaAnimation(0.5f, 1f);
+        loadingPulse.setDuration(800L);
         loadingPulse.setRepeatCount(Animation.INFINITE);
         loadingPulse.setRepeatMode(Animation.REVERSE);
         searchFab = view.findViewById(R.id.search_fab);
@@ -200,7 +219,18 @@ public class ChatFragment extends Fragment {
         statusRecyclerView.setLayoutManager(new LinearLayoutManager(
                 getContext(), LinearLayoutManager.HORIZONTAL, false));
         statusRecyclerView.setAdapter(statusAdapter);
-        statusAdapter.setOnStatusEntryClickListener(this::openStatusEntry);
+        statusAdapter.setOnStatusEntryListener(new StatusAdapter.OnStatusEntryListener() {
+            @Override
+            public void onStatusEntryClick(StatusAdapter.Entry entry) {
+                openStatusEntry(entry);
+            }
+
+            @Override
+            public void onStatusEntryLongClick(StatusAdapter.Entry entry) {
+                // Long press always opens the composer.
+                openComposer();
+            }
+        });
 
         setupViewModel();
         return view;
@@ -253,6 +283,31 @@ public class ChatFragment extends Fragment {
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         recyclerView.setAdapter(adapter);
 
+        recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                if (adapter == null) {
+                    return;
+                }
+                LinearLayoutManager lm = (LinearLayoutManager) rv.getLayoutManager();
+                if (lm == null) {
+                    return;
+                }
+                int first = lm.findFirstVisibleItemPosition();
+                int visible = lm.getChildCount();
+                // Pre-warm avatar thumbnails ~5 positions ahead of the visible window.
+                adapter.preloadAvatars(first + visible, first + visible + 5);
+
+                // Hide the new-chat FAB on scroll down, show on scroll up.
+                if (dy > 0 && fabVisible) {
+                    hideSearchFab();
+                } else if (dy < 0 && !fabVisible) {
+                    showSearchFab();
+                }
+                lastFabScrollDy = dy;
+            }
+        });
+
         stopChatListeners();
         chatroomsById.clear();
         groupsById.clear();
@@ -268,6 +323,7 @@ public class ChatFragment extends Fragment {
     private void startChatListeners(String currentUserId) {
         if (chatroomsListener == null) {
             chatroomsListener = chatroomRepository.getChatroomsByUser(currentUserId)
+                    .limit(CHAT_LIST_CHATROOMS_LIMIT)
                     .addSnapshotListener((snapshots, error) -> {
                         if (!isAdded() || getContext() == null) {
                             return;
@@ -289,7 +345,9 @@ public class ChatFragment extends Fragment {
         }
 
         if (groupsListener == null) {
-            groupsListener = groupRepository.observeGroupsForUser(currentUserId, (snapshots, error) -> {
+            groupsListener = groupRepository.getGroupsForUser(currentUserId)
+                    .limit(CHAT_LIST_GROUPS_LIMIT)
+                    .addSnapshotListener((snapshots, error) -> {
                 if (!isAdded() || getContext() == null) {
                     return;
                 }
@@ -339,23 +397,44 @@ public class ChatFragment extends Fragment {
             }
         }
 
-        List<ChatListEntry> entries = ChatListMerger.merge(
-                chatroomsById.values(), groupsById.values(), prefs, archivedView);
-        Set<String> blocked = blockedUsers.snapshot();
-        entries.removeIf(entry -> !entry.isGroup() && BlockedUsers.hides(
-                otherUserId(entry.getChatroom().getUserIds(), myUserId), blocked));
-        for (ChatListEntry entry : entries) {
-            if (entry.isGroup()) {
-                applyGroupUnread(entry);
-            } else {
-                entry.setUnreadCount(entry.getChatroom().getUnreadCount(myUserId));
+        // Merge + filtering is pure computation: run it off the main thread and
+        // post the resulting list back to the UI thread for submission. Capture
+        // a generation so a stale result never overwrites a newer publish.
+        final int publishGeneration = ++chatListPublishGeneration;
+        final Map<String, ChatroomModel> chatroomsSnapshot = new HashMap<>(chatroomsById);
+        final Map<String, GroupModel> groupsSnapshot = new HashMap<>(groupsById);
+        final ChatListMerger.Filter filterSnapshot = activeFilter;
+        final String searchSnapshot = searchQuery;
+        final boolean archivedSnapshot = archivedView;
+        final Set<String> blockedSnapshot = new HashSet<>(blockedUsers.snapshot());
+        chatListExecutor.execute(() -> {
+            List<ChatListEntry> entries = ChatListMerger.merge(
+                    chatroomsSnapshot.values(), groupsSnapshot.values(), prefs, archivedSnapshot);
+            entries.removeIf(entry -> !entry.isGroup() && BlockedUsers.hides(
+                    otherUserId(entry.getChatroom().getUserIds(), myUserId), blockedSnapshot));
+            for (ChatListEntry entry : entries) {
+                if (entry.isGroup()) {
+                    applyGroupUnread(entry);
+                } else {
+                    entry.setUnreadCount(entry.getChatroom().getUnreadCount(myUserId));
+                }
             }
+            List<ChatListEntry> filtered = ChatListMerger.filter(entries, filterSnapshot);
+            if (!searchSnapshot.isEmpty()) {
+                String needle = searchSnapshot.toLowerCase(Locale.getDefault());
+                filtered.removeIf(entry -> !matchesSearch(entry, needle));
+            }
+            mainHandler.post(() -> onChatListComputed(filtered, publishGeneration));
+        });
+    }
+
+    /** Runs on the UI thread after the background merge: submits the list and
+     *  updates the empty state once both sources have answered at least once. */
+    private void onChatListComputed(List<ChatListEntry> entries, int generation) {
+        if (!isAdded() || adapter == null || generation != chatListPublishGeneration) {
+            return;
         }
-        entries = ChatListMerger.filter(entries, activeFilter);
-        if (!searchQuery.isEmpty()) {
-            entries.removeIf(entry -> !matchesSearch(entry));
-        }
-        adapter.setEntries(entries);
+        adapter.submitEntries(entries);
 
         // Do not declare the list empty until both sources have answered once.
         if (chatroomsLoaded && groupsLoaded) {
@@ -374,18 +453,18 @@ public class ChatFragment extends Fragment {
         }
     }
 
-    private boolean matchesSearch(ChatListEntry entry) {
+    private boolean matchesSearch(ChatListEntry entry, String needle) {
         String title = entry.isGroup()
                 ? entry.getGroup().getName()
                 : entry.getChatroom().getOtherUserName(myUserId);
         String preview = entry.isGroup()
                 ? entry.getGroup().getLastMessage()
                 : entry.getChatroom().getLastMessage();
-        return contains(title) || contains(preview);
+        return contains(title, needle) || contains(preview, needle);
     }
 
-    private boolean contains(String value) {
-        return value != null && value.toLowerCase(Locale.getDefault()).contains(searchQuery);
+    private boolean contains(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.getDefault()).contains(needle);
     }
 
     private String emptyMessage() {
@@ -438,6 +517,45 @@ public class ChatFragment extends Fragment {
             statusRecyclerView.setVisibility(
                     !archivedView && statusTrayHasEntries ? View.VISIBLE : View.GONE);
         }
+    }
+
+    private void hideSearchFab() {
+        if (searchFab == null || !Motion.enabled(requireContext())) {
+            searchFab.setVisibility(View.GONE);
+            fabVisible = false;
+            return;
+        }
+        searchFab.animate()
+                .translationY(searchFab.getHeight() + searchFab.getPaddingTop() + searchFab.getPaddingBottom())
+                .alpha(0f)
+                .setDuration(MotionTokens.DURATION_NORMAL)
+                .setInterpolator(MotionTokens.EASING_DECELERATE)
+                .withEndAction(() -> {
+                    searchFab.setVisibility(View.GONE);
+                    fabVisible = false;
+                })
+                .start();
+    }
+
+    private void showSearchFab() {
+        if (searchFab == null) {
+            return;
+        }
+        if (!Motion.enabled(requireContext())) {
+            searchFab.setVisibility(View.VISIBLE);
+            fabVisible = true;
+            return;
+        }
+        searchFab.setVisibility(View.VISIBLE);
+        searchFab.setTranslationY(searchFab.getHeight() + searchFab.getPaddingTop() + searchFab.getPaddingBottom());
+        searchFab.setAlpha(0f);
+        searchFab.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(MotionTokens.DURATION_NORMAL)
+                .setInterpolator(MotionTokens.EASING_DECELERATE)
+                .withEndAction(() -> fabVisible = true)
+                .start();
     }
 
     private void notifyArchivedViewChanged() {
@@ -811,7 +929,7 @@ public class ChatFragment extends Fragment {
             entries.add(new StatusAdapter.Entry(contact.userId, contact.name, contact.profilePic,
                     contact.chatroomId, items.get(0), hasSeen, false));
         }
-        statusAdapter.setEntries(entries);
+        statusAdapter.submitEntries(entries);
         statusTrayHasEntries = true;
         statusRecyclerView.setVisibility(archivedView ? View.GONE : View.VISIBLE);
     }
@@ -837,9 +955,8 @@ public class ChatFragment extends Fragment {
     }
 
     private void openComposer() {
-        StatusComposerDialog dialog = new StatusComposerDialog();
-        dialog.setOnStatusPostedListener(this::loadStatuses);
-        dialog.show(getParentFragmentManager(), "StatusComposerDialog");
+        Intent intent = new Intent(requireContext(), StatusComposerActivity.class);
+        startActivity(intent);
     }
 
     private void confirmDeleteChatroom(ChatroomModel model) {
@@ -928,7 +1045,6 @@ public class ChatFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (adapter != null) adapter.notifyDataSetChanged();
         // onViewCreated already performed the first load; later resumes refresh
         // the seen rings after a status is opened.
         if (hasResumedOnce && statusRepository != null) {

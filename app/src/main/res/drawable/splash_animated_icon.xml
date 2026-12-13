@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/splash_brand">
-    <target
-        android:name="brand"
-        android:animation="@animator/splash_brand" />
-</animated-vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/easychat_logo"
+    android:gravity="center" />

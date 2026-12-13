@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.google.gms.google.services)
 }
 
+import java.io.FileInputStream
+import java.util.Properties
+
 android {
     namespace = "com.chatterbox.easychat"
     compileSdk = 35
@@ -11,19 +14,25 @@ android {
         applicationId = "com.chatterbox.easychat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        debug {
+            isMinifyEnabled = false
+            isShrinkResources = false
+            isDebuggable = true
         }
     }
 

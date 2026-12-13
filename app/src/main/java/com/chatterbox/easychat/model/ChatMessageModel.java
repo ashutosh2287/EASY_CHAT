@@ -28,6 +28,7 @@ public class ChatMessageModel implements ImageMessage {
     private boolean forwarded;
     private LinkPreview linkPreview;
     private long durationMs;
+    private Timestamp expireAt;          // server timestamp when message should expire (disappearing messages)
 
     public ChatMessageModel() {
     }
@@ -74,6 +75,7 @@ public class ChatMessageModel implements ImageMessage {
         model.setLinkPreview(LinkPreview.from(data.get("linkPreview")));
         model.setDurationMs(data.get("durationMs") instanceof Number
                 ? ((Number) data.get("durationMs")).longValue() : 0);
+        model.setExpireAt(asTimestamp(data.get("expireAt")));
         return model;
     }
 
@@ -254,6 +256,21 @@ public class ChatMessageModel implements ImageMessage {
 
     public void setDurationMs(long durationMs) {
         this.durationMs = durationMs;
+    }
+
+    public Timestamp getExpireAt() {
+        return expireAt;
+    }
+
+    public void setExpireAt(Timestamp expireAt) {
+        this.expireAt = expireAt;
+    }
+
+    public boolean isExpired() {
+        if (expireAt == null) {
+            return false;
+        }
+        return expireAt.toDate().getTime() <= System.currentTimeMillis();
     }
 
     @Override

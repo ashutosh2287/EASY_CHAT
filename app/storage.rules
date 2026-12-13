@@ -124,6 +124,51 @@ service firebase.storage {
                     && (isParticipant() || isMember());
     }
 
+    // Status media: owner writes only their own files under statusMedia/{ownerId}/{file}.
+    // Main file is {statusId}.jpg (< 1 MiB), thumb is {statusId}_thumb.jpg (< 100 KiB),
+    // both image/* with metadata.ownerId == auth.uid. Readable by the owner or a 1:1
+    // contact who is not blocked. Reuses the same chatroom/block patterns as chatMedia.
+    match /statusMedia/{ownerId}/{fileName} {
+      function isOwner() {
+        return request.auth != null && ownerId == request.auth.uid;
+      }
+
+      function isContactNotBlocked() {
+        return request.auth != null
+               && request.auth.uid != ownerId
+               && (
+                 (firestore.exists(/databases/(default)/documents/chatrooms/$(ownerId + '_' + request.auth.uid))
+                  && firestore.get(/databases/(default)/documents/chatrooms/$(ownerId + '_' + request.auth.uid))
+                        .data.userIds.hasAny([request.auth.uid]))
+                 || (firestore.exists(/databases/(default)/documents/chatrooms/$(request.auth.uid + '_' + ownerId))
+                  && firestore.get(/databases/(default)/documents/chatrooms/$(request.auth.uid + '_' + ownerId))
+                        .data.userIds.hasAny([request.auth.uid]))
+                )
+               && !firestore.exists(/databases/(default)/documents/users/$(ownerId)/blocked/$(request.auth.uid));
+      }
+
+      function validMainFile() {
+        return fileName.matches('[A-Za-z0-9_-]+\\.jpg')
+               && !fileName.matches('.*_thumb\\.jpg')
+               && request.resource != null
+               && request.resource.size < 1 * 1024 * 1024
+               && request.resource.contentType.matches('image/.*')
+               && request.resource.metadata.ownerId == request.auth.uid;
+      }
+
+      function validThumbFile() {
+        return fileName.matches('[A-Za-z0-9_-]+_thumb\\.jpg')
+               && request.resource != null
+               && request.resource.size < 100 * 1024
+               && request.resource.contentType.matches('image/.*')
+               && request.resource.metadata.ownerId == request.auth.uid;
+      }
+
+      allow read: if isOwner() || isContactNotBlocked();
+      allow create, update: if isOwner() && (validMainFile() || validThumbFile());
+      allow delete: if isOwner();
+    }
+
     // No other Storage path is readable or writable by clients.
     match /{allPaths=**} {
       allow read, write: if false;

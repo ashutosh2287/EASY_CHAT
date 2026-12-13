@@ -20,6 +20,7 @@ import com.google.firebase.firestore.WriteBatch;
 import com.chatterbox.easychat.ChatroomIdGenerator;
 import com.chatterbox.easychat.model.ChatMessageModel;
 import com.chatterbox.easychat.model.ChatroomModel;
+import com.chatterbox.easychat.model.DisappearDurations;
 import com.chatterbox.easychat.model.UserModel;
 import com.chatterbox.easychat.utils.UnreadCounts;
 
@@ -271,12 +272,26 @@ public class ChatroomRepository {
         }
     }
 
-    /** Updates only the preview text shown in the recent-chats list. */
     public void updateLastMessageText(String chatroomId, String text, OnCompleteListener<Void> callback) {
         if (chatroomId == null) {
             return;
         }
         Task<Void> task = getChatroomReference(chatroomId).update("lastMessage", text);
+        if (callback != null) {
+            task.addOnCompleteListener(callback);
+        }
+    }
+
+    /** Updates the disappearAfterSec field for disappearing messages. */
+    public void updateDisappearAfterSec(String chatroomId, long disappearAfterSec,
+                                         OnCompleteListener<Void> callback) {
+        if (chatroomId == null || !DisappearDurations.isAllowed(disappearAfterSec)) {
+            if (callback != null) {
+                callback.onComplete(Tasks.forException(new IllegalArgumentException("Invalid disappearAfterSec")));
+            }
+            return;
+        }
+        Task<Void> task = getChatroomReference(chatroomId).update("disappearAfterSec", disappearAfterSec);
         if (callback != null) {
             task.addOnCompleteListener(callback);
         }

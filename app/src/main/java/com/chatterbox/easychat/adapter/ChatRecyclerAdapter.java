@@ -18,9 +18,13 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
 import com.chatterbox.easychat.R;
 import com.chatterbox.easychat.model.DisplayMessage;
@@ -30,8 +34,8 @@ import com.chatterbox.easychat.model.ReplyTo;
 import com.chatterbox.easychat.utils.ChatImageUrlResolver;
 import com.chatterbox.easychat.utils.EventFormatting;
 import com.chatterbox.easychat.utils.GroupSystemMessageText;
-import com.chatterbox.easychat.utils.ImageResizeMath;
 import com.chatterbox.easychat.utils.LinkPreviewFetcher.LinkPreview;
+import com.chatterbox.easychat.utils.MotionTokens;
 import com.chatterbox.easychat.utils.PollTally;
 import com.chatterbox.easychat.utils.Reactions;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
@@ -44,14 +48,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TimeZone;
 
 /**
  * Chat list with a date-chip row before the first message of each calendar day.
  * Handles both 1-to-1 messages and group text/system messages. Items stay in
  * newest-first order to match cursor pagination.
+ * <p>
+ * Uses {@link ListAdapter} with a {@link DiffUtil.ItemCallback} so pagination
+ * insertions/removals animate and a single row (reaction, text, upload progress)
+ * rebinds via payloads instead of refreshing the whole list.
  */
-public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+public class ChatRecyclerAdapter extends ListAdapter<DisplayItem, ChatRecyclerAdapter.MessageViewHolder> {
 
     private static final int VIEW_TYPE_MESSAGE = 0;
     private static final int VIEW_TYPE_DATE = 1;
@@ -92,12 +101,16 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         void onReplyClick(String messageId);
     }
 
+    /** Payload keys returned by {@link #getChangePayload} for targeted rebinds. */
+    private enum Change {
+        REACTION, TEXT, PROGRESS, ALL
+    }
+
     private final Context context;
     private final String currentUserId;
     private final boolean showSenderNames;
     private final List<DisplayMessage> messages = new ArrayList<>();
     private final List<PendingImageMessage> pendingImages = new ArrayList<>();
-    private final List<DisplayItem> displayItems = new ArrayList<>();
     private final Map<String, String> memberNames = new HashMap<>();
     private final GroupSystemMessageText.Strings systemStrings;
     private final RoundedCorners imageCorners;
@@ -162,6 +175,7 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
     }
 
     public ChatRecyclerAdapter(Context context, String currentUserId, boolean showSenderNames) {
+        super(new DisplayItemDiffCallback());
         this.context = context;
         this.currentUserId = currentUserId;
         this.showSenderNames = showSenderNames;
@@ -176,6 +190,17 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
                 context.getString(R.string.group_you),
                 context.getString(R.string.group_you_object),
                 context.getString(R.string.group_unknown_member));
+        setHasStableIds(true);
+    }
+
+    /** Share one pool across all bubble view types so recycled views are reused. */
+    public void setupRecycledViewPool(RecyclerView.RecycledViewPool pool) {
+        pool.setMaxRecycledViews(VIEW_TYPE_MESSAGE, 8);
+        pool.setMaxRecycledViews(VIEW_TYPE_IMAGE, 4);
+        pool.setMaxRecycledViews(VIEW_TYPE_DATE, 2);
+        pool.setMaxRecycledViews(VIEW_TYPE_SYSTEM, 2);
+        pool.setMaxRecycledViews(VIEW_TYPE_POLL, 2);
+        pool.setMaxRecycledViews(VIEW_TYPE_EVENT, 2);
     }
 
     public void setOnMessageActionListener(OnMessageActionListener listener) {
@@ -205,19 +230,16 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         }
         pendingImages.removeIf(item -> item.getDocumentId().equals(pending.getDocumentId()));
         pendingImages.add(0, pending);
-        rebuildDisplayItems();
-        notifyDataSetChanged();
+        rebuildAndSubmit();
     }
 
     public void updatePendingProgress(String messageId, int progress) {
         for (PendingImageMessage pending : pendingImages) {
             if (pending.getDocumentId().equals(messageId)) {
                 pending.setProgress(progress);
-                for (int i = 0; i < displayItems.size(); i++) {
-                    if (displayItems.get(i).message == pending) {
-                        notifyItemChanged(i);
-                        break;
-                    }
+                int position = adapterPositionForDocumentId(messageId);
+                if (position != RecyclerView.NO_POSITION) {
+                    notifyItemChanged(position, Change.PROGRESS);
                 }
                 return;
             }
@@ -229,8 +251,7 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
             return;
         }
         if (pendingImages.removeIf(item -> messageId.equals(item.getDocumentId()))) {
-            rebuildDisplayItems();
-            notifyDataSetChanged();
+            rebuildAndSubmit();
         }
     }
 
@@ -240,7 +261,7 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         if (names != null) {
             memberNames.putAll(names);
         }
-        notifyDataSetChanged();
+        rebuildAndSubmit();
     }
 
     /** Updates the other participant's read receipt; refreshes the newest bubble. */
@@ -260,25 +281,27 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         if (newMessages != null) {
             messages.addAll(newMessages);
         }
-        rebuildDisplayItems();
-        notifyDataSetChanged();
+        rebuildAndSubmit();
     }
 
     public void addMessages(List<? extends DisplayMessage> newMessages) {
         if (newMessages == null || newMessages.isEmpty()) {
             return;
         }
-        int previousItemCount = displayItems.size();
         messages.addAll(newMessages);
-        rebuildDisplayItems();
-        notifyItemRangeInserted(previousItemCount, displayItems.size() - previousItemCount);
+        rebuildAndSubmit();
     }
 
     /** Rebuilds all headers from the full message list so pagination never leaves duplicates. */
-    private void rebuildDisplayItems() {
-        displayItems.clear();
+    private void rebuildAndSubmit() {
+        List<DisplayItem> items = buildDisplayItems();
+        submitList(items);
+    }
+
+    private List<DisplayItem> buildDisplayItems() {
+        List<DisplayItem> items = new ArrayList<>();
         for (PendingImageMessage pending : pendingImages) {
-            displayItems.add(DisplayItem.message(pending, -1));
+            items.add(DisplayItem.message(pending, -1));
         }
         TimeZone zone = TimeZone.getDefault();
         Locale locale = Locale.getDefault();
@@ -295,20 +318,25 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
                     : TimeFormatUtils.calendarDayKey(date, zone, locale);
 
             if (day != Long.MIN_VALUE && (!hasDay || day != previousDay)) {
-                displayItems.add(DisplayItem.header(
+                items.add(DisplayItem.header(
                         TimeFormatUtils.formatChatDay(date, now, zone, locale)));
                 hasDay = true;
                 previousDay = day;
             }
-            displayItems.add(model.isSystem()
+            items.add(model.isSystem()
                     ? DisplayItem.system(model, messageIndex)
                     : DisplayItem.message(model, messageIndex));
         }
+        return items;
     }
 
     private int adapterPositionForMessage(int messageIndex) {
-        for (int i = 0; i < displayItems.size(); i++) {
-            DisplayItem item = displayItems.get(i);
+        List<DisplayItem> items = getCurrentList();
+        if (items == null) {
+            return RecyclerView.NO_POSITION;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            DisplayItem item = items.get(i);
             if (!item.isHeader && item.messageIndex == messageIndex) {
                 return i;
             }
@@ -317,22 +345,27 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
     }
 
     /**
-     * Maps a message id to its true adapter position, including date-header rows.
+     * Maps a message id to its true adapter row, including date-header rows.
      * Used by in-chat search so selecting a result lands on the actual bubble.
      */
     public int adapterPositionForDocumentId(String documentId) {
         if (documentId == null) {
             return RecyclerView.NO_POSITION;
         }
-        for (int i = 0; i < displayItems.size(); i++) {
-            DisplayItem item = displayItems.get(i);
+        List<DisplayItem> items = getCurrentList();
+        if (items == null) {
+            return RecyclerView.NO_POSITION;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            DisplayItem item = items.get(i);
             if (!item.isHeader && item.message instanceof PendingImageMessage
                     && documentId.equals(item.message.getDocumentId())) {
                 return i;
             }
         }
-        for (int i = 0; i < messages.size(); i++) {
-            if (documentId.equals(messages.get(i).getDocumentId())) {
+        List<DisplayMessage> current = messages;
+        for (int i = 0; i < current.size(); i++) {
+            if (documentId.equals(current.get(i).getDocumentId())) {
                 return adapterPositionForMessage(i);
             }
         }
@@ -341,16 +374,17 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
 
     /** Message at an adapter row, or null for date headers and system events. */
     public DisplayMessage messageAt(int position) {
-        if (position < 0 || position >= displayItems.size()) {
+        List<DisplayItem> items = getCurrentList();
+        if (items == null || position < 0 || position >= items.size()) {
             return null;
         }
-        DisplayItem item = displayItems.get(position);
+        DisplayItem item = items.get(position);
         return item.isHeader || item.message.isSystem() ? null : item.message;
     }
 
     @Override
     public int getItemViewType(int position) {
-        DisplayItem item = displayItems.get(position);
+        DisplayItem item = getItem(position);
         if (item.isHeader) {
             return VIEW_TYPE_DATE;
         }
@@ -368,7 +402,7 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
 
     @NonNull
     @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+    public MessageViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         // parent.getContext() is the themed Activity context; ?attr/... must resolve there.
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         if (viewType == VIEW_TYPE_DATE) {
@@ -390,22 +424,50 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
     }
 
     @Override
-    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-        DisplayItem item = displayItems.get(position);
+    public void onBindViewHolder(@NonNull MessageViewHolder holder, int position) {
+        onBindViewHolder(holder, position, List.of());
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull MessageViewHolder holder, int position,
+                                 @NonNull List<Object> payloads) {
+        DisplayItem item = getItem(position);
+        boolean bindReaction = containsPayload(payloads, Change.REACTION) || payloads.isEmpty();
+        boolean bindText = containsPayload(payloads, Change.TEXT) || payloads.isEmpty();
+        boolean bindProgress = containsPayload(payloads, Change.PROGRESS) || payloads.isEmpty();
+
         if (holder instanceof DateViewHolder) {
             ((DateViewHolder) holder).dateText.setText(item.label);
         } else if (holder instanceof SystemViewHolder) {
             ((SystemViewHolder) holder).systemText.setText(
                     GroupSystemMessageText.build(item.message, currentUserId, memberNames, systemStrings));
         } else if (holder instanceof ImageMessageViewHolder) {
-            bindImage((ImageMessageViewHolder) holder, (ImageMessage) item.message);
+            bindImage((ImageMessageViewHolder) holder, (ImageMessage) item.message, bindText);
         } else if (holder instanceof PollViewHolder) {
             bindPoll((PollViewHolder) holder, item.message);
         } else if (holder instanceof EventViewHolder) {
             bindEvent((EventViewHolder) holder, item.message);
         } else {
-            bindMessage((ChatModelViewHolder) holder, item.message, item.messageIndex);
+            bindMessage((ChatModelViewHolder) holder, item.message, item.messageIndex,
+                    bindReaction, bindText);
         }
+
+        if (holder instanceof ImageMessageViewHolder && item.message instanceof PendingImageMessage) {
+            bindPendingImageState((ImageMessageViewHolder) holder, (PendingImageMessage) item.message,
+                    bindProgress);
+        }
+
+        holder.itemView.setOnLongClickListener(v -> {
+            notifyMessageAction(holder, item.message);
+            return true;
+        });
+    }
+
+    @Override
+    public long getItemId(int position) {
+        DisplayItem item = getItem(position);
+        String id = item.stableId();
+        return id == null ? position : id.hashCode();
     }
 
     private void bindReplyCard(LinearLayout card, TextView sender, TextView preview,
@@ -489,14 +551,15 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
 
             @Override
             public void onStopTrackingTouch(SeekBar bar) {
-                if (voiceController != null && voiceController.isActive(messageId)) {
+                if (voiceController != null) {
                     voiceController.seekTo(bar.getProgress());
                 }
             }
         });
     }
 
-    private void bindMessage(ChatModelViewHolder holder, DisplayMessage model, int messageIndex) {
+    private void bindMessage(ChatModelViewHolder holder, DisplayMessage model, int messageIndex,
+                             boolean bindReaction, boolean bindText) {
         String senderId = model.getSenderId();
         boolean deleted = model.isDeleted();
         String message = deleted ? context.getString(R.string.message_deleted)
@@ -543,9 +606,13 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         if (sentByMe) {
             holder.leftChatLayout.setVisibility(View.GONE);
             holder.rightChatLayout.setVisibility(View.VISIBLE);
-            holder.rightChatTextview.setText(message);
+            if (bindText) {
+                holder.rightChatTextview.setText(message);
+            }
             bindMeta(holder.rightChatTime, time);
-            bindMeta(holder.rightChatReactions, reactionSummary);
+            if (bindReaction) {
+                bindReactionChip(holder.rightChatReactions, reactionSummary);
+            }
             holder.rightChatEdited.setVisibility(!deleted && model.isEdited()
                     ? View.VISIBLE : View.GONE);
             holder.leftChatTime.setVisibility(View.GONE);
@@ -554,9 +621,13 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         } else {
             holder.rightChatLayout.setVisibility(View.GONE);
             holder.leftChatLayout.setVisibility(View.VISIBLE);
-            holder.leftChatTextview.setText(message);
+            if (bindText) {
+                holder.leftChatTextview.setText(message);
+            }
             bindMeta(holder.leftChatTime, time);
-            bindMeta(holder.leftChatReactions, reactionSummary);
+            if (bindReaction) {
+                bindReactionChip(holder.leftChatReactions, reactionSummary);
+            }
             holder.leftChatEdited.setVisibility(!deleted && model.isEdited()
                     ? View.VISIBLE : View.GONE);
             holder.rightChatTime.setVisibility(View.GONE);
@@ -570,7 +641,10 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
                 && !otherLastRead.toDate().before(model.getTimestamp().toDate());
         holder.rightChatStatus.setVisibility(seen ? View.VISIBLE : View.GONE);
 
-        holder.itemView.setOnLongClickListener(v -> notifyMessageAction(holder, model));
+        holder.itemView.setOnLongClickListener(v -> {
+            notifyMessageAction(holder, model);
+            return true;
+        });
     }
 
     private void bindPoll(PollViewHolder holder, DisplayMessage model) {
@@ -622,7 +696,10 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
                 }
             });
         }
-        holder.card.setOnLongClickListener(v -> notifyMessageAction(holder, model));
+        holder.card.setOnLongClickListener(v -> {
+            notifyMessageAction(holder, model);
+            return true;
+        });
     }
 
     private void bindEvent(EventViewHolder holder, DisplayMessage model) {
@@ -659,7 +736,10 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
             }
         });
         holder.time.setText(TimeFormatUtils.formatTime(model.getTimestamp()));
-        holder.card.setOnLongClickListener(v -> notifyMessageAction(holder, model));
+        holder.card.setOnLongClickListener(v -> {
+            notifyMessageAction(holder, model);
+            return true;
+        });
     }
 
     private void bindRsvpButton(TextView button, String status, String mine, boolean enabled) {
@@ -673,162 +753,268 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         }
     }
 
-    private boolean notifyMessageAction(RecyclerView.ViewHolder holder, DisplayMessage model) {
-        if (model == null || model.isDeleted()) {
-            return false;
+    private void bindImage(ImageMessageViewHolder holder, ImageMessage message, boolean bindText) {
+        String loadKey = message.getLocalImageUri() != null
+                ? message.getLocalImageUri() : message.getThumbPath();
+        holder.image.setTag(loadKey);
+        if (message instanceof PendingImageMessage && message.getLocalImageUri() != null) {
+            Glide.with(context)
+                    .load(Uri.parse(message.getLocalImageUri()))
+                    .transform(imageCorners)
+                    .diskCacheStrategy(DiskCacheStrategy.NONE)
+                    .into(holder.image);
+        } else if (message.getThumbPath() != null && !message.getThumbPath().isEmpty()) {
+            String path = message.getThumbPath();
+            ChatImageUrlResolver.resolve(path, new ChatImageUrlResolver.Callback() {
+                @Override
+                public void onUrl(String url) {
+                    if (path.equals(holder.image.getTag())) {
+                        Glide.with(context).load(url).transform(imageCorners)
+                                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                                .into(holder.image);
+                    }
+                }
+
+                @Override
+                public void onError(Exception error) {
+                    if (path.equals(holder.image.getTag())) {
+                        holder.image.setImageResource(R.drawable.ic_image_placeholder);
+                    }
+                }
+            });
+        } else {
+            holder.image.setImageResource(R.drawable.ic_image_placeholder);
         }
+
+        holder.image.setOnClickListener(v -> {
+            if (imageActionListener != null && !(message instanceof PendingImageMessage)) {
+                imageActionListener.onImageClick(message);
+            }
+        });
+    }
+
+    private void bindPendingImageState(ImageMessageViewHolder holder, PendingImageMessage pending,
+                                      boolean bindProgress) {
+        if (bindProgress) {
+            holder.progress.setProgress(pending.getUploadProgress());
+        }
+    }
+
+    private int bubbleMaxWidthPx() {
+        return context.getResources().getDimensionPixelSize(R.dimen.chat_bubble_max_width);
+    }
+
+    private void bindMeta(TextView view, String value) {
+        view.setText(value);
+    }
+
+    /** Pop a reaction chip in (0.8 -> 1.1 -> 1, 180 ms) or fade it out when removed. */
+    private void bindReactionChip(TextView chip, String summary) {
+        bindMeta(chip, summary);
+        if (summary != null && !summary.isEmpty()) {
+            chip.setVisibility(View.VISIBLE);
+            chip.setScaleX(0.8f);
+            chip.setScaleY(0.8f);
+            chip.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(MotionTokens.DURATION_NORMAL)
+                    .setInterpolator(MotionTokens.EASING_DECELERATE)
+                    .start();
+        } else {
+            chip.animate()
+                    .alpha(0f)
+                    .setDuration(MotionTokens.DURATION_NORMAL)
+                    .setInterpolator(MotionTokens.EASING_DECELERATE)
+                    .withEndAction(() -> chip.setVisibility(View.GONE))
+                    .start();
+        }
+    }
+
+    private void notifyMessageAction(RecyclerView.ViewHolder holder, DisplayMessage message) {
         if (actionListener != null) {
-            int position = holder.getBindingAdapterPosition();
-            if (position != RecyclerView.NO_POSITION) {
-                actionListener.onMessageAction(model, position);
+            actionListener.onMessageAction(message, holder.getBindingAdapterPosition());
+        }
+    }
+
+    private static boolean containsPayload(List<Object> payloads, Change change) {
+        for (Object p : payloads) {
+            if (p == change || p == Change.ALL) {
                 return true;
             }
         }
         return false;
     }
 
-    private void bindImage(ImageMessageViewHolder holder, ImageMessage message) {
-        boolean sentByMe = currentUserId != null && currentUserId.equals(message.getSenderId());
-        holder.leftImageLayout.setVisibility(sentByMe ? View.GONE : View.VISIBLE);
-        holder.rightImageLayout.setVisibility(sentByMe ? View.VISIBLE : View.GONE);
-        bindReplyCard(holder.leftReplyCard, holder.leftReplySender, holder.leftReplyPreview,
-                sentByMe ? null : message);
-        bindReplyCard(holder.rightReplyCard, holder.rightReplySender, holder.rightReplyPreview,
-                sentByMe ? message : null);
-        holder.leftForwarded.setVisibility(!sentByMe && message.isForwarded()
-                ? View.VISIBLE : View.GONE);
-        holder.rightForwarded.setVisibility(sentByMe && message.isForwarded()
-                ? View.VISIBLE : View.GONE);
+    /** Diffs display items by stable id; reports reaction/text/progress payloads. */
+    private static final class DisplayItemDiffCallback extends DiffUtil.ItemCallback<DisplayItem> {
 
-        ImageView image = sentByMe ? holder.rightImage : holder.leftImage;
-        TextView caption = sentByMe ? holder.rightCaption : holder.leftCaption;
-        TextView time = sentByMe ? holder.rightTime : holder.leftTime;
+        @Override
+        public boolean areItemsTheSame(@NonNull DisplayItem oldItem,
+                                       @NonNull DisplayItem newItem) {
+            String oldId = oldItem.stableId();
+            String newId = newItem.stableId();
+            return oldId != null && oldId.equals(newId);
+        }
 
-        int maxWidth = bubbleMaxWidthPx();
-        int minHeight = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,
-                120, context.getResources().getDisplayMetrics()));
-        int maxHeight = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,
-                320, context.getResources().getDisplayMetrics()));
-        int[] size = ImageResizeMath.bubbleDimensions(
-                message.getImageWidth(), message.getImageHeight(), maxWidth, minHeight, maxHeight);
-        image.setLayoutParams(new LinearLayout.LayoutParams(size[0], size[1]));
-        TextView leftReactions = holder.leftImageReactions;
-        TextView rightReactions = holder.rightImageReactions;
-        bindMeta(caption, message.getCaption());
-        bindMeta(time, TimeFormatUtils.formatTime(message.getTimestamp()));
-        bindMeta(sentByMe ? rightReactions : leftReactions, Reactions.summary(message.getReactions()));
-        (sentByMe ? leftReactions : rightReactions).setVisibility(View.GONE);
-
-        boolean pending = message instanceof PendingImageMessage;
-        if (sentByMe) {
-            PendingImageMessage upload = pending ? (PendingImageMessage) message : null;
-            holder.rightProgress.setVisibility(upload != null && upload.isUploading()
-                    ? View.VISIBLE : View.GONE);
-            holder.rightProgress.setProgress(upload == null ? 0 : upload.getUploadProgress());
-            holder.rightCancel.setVisibility(upload != null && upload.isUploading()
-                    ? View.VISIBLE : View.GONE);
-            holder.rightRetry.setVisibility(upload != null && upload.isUploadFailed()
-                    ? View.VISIBLE : View.GONE);
-            if (upload != null) {
-                holder.rightCancel.setOnClickListener(v -> {
-                    if (imageActionListener != null) {
-                        imageActionListener.onCancelUpload(upload);
-                    }
-                });
-                holder.rightRetry.setOnClickListener(v -> {
-                    if (imageActionListener != null) {
-                        imageActionListener.onRetryUpload(upload);
-                    }
-                });
+        @Override
+        public boolean areContentsTheSame(@NonNull DisplayItem oldItem,
+                                          @NonNull DisplayItem newItem) {
+            if (oldItem.isHeader || newItem.isHeader) {
+                return Objects.equals(oldItem.label, newItem.label);
             }
-        }
-
-        String loadKey = pending && message.getLocalImageUri() != null
-                ? message.getLocalImageUri() : message.getThumbPath();
-        image.setTag(loadKey);
-        if (pending && message.getLocalImageUri() != null) {
-            Glide.with(context)
-                    .load(Uri.parse(message.getLocalImageUri()))
-                    .transform(imageCorners)
-                    .into(image);
-        } else if (message.getThumbPath() != null && !message.getThumbPath().isEmpty()) {
-            String path = message.getThumbPath();
-            ChatImageUrlResolver.resolve(path, new ChatImageUrlResolver.Callback() {
-                @Override
-                public void onUrl(String url) {
-                    if (path.equals(image.getTag())) {
-                        Glide.with(context).load(url).transform(imageCorners).into(image);
-                    }
-                }
-
-                @Override
-                public void onError(Exception error) {
-                    if (path.equals(image.getTag())) {
-                        image.setImageResource(R.drawable.ic_image_placeholder);
-                    }
-                }
-            });
-        } else {
-            image.setImageResource(R.drawable.ic_image_placeholder);
-        }
-
-        image.setOnClickListener(v -> {
-            if (imageActionListener != null && !pending) {
-                imageActionListener.onImageClick(message);
+            DisplayMessage om = oldItem.message;
+            DisplayMessage nm = newItem.message;
+            if (om == null || nm == null) {
+                return om == nm;
             }
-        });
-        holder.itemView.setOnLongClickListener(v -> notifyMessageAction(holder, message));
-    }
+            if (!Objects.equals(om.getDocumentId(), nm.getDocumentId())) {
+                return false;
+            }
+            if (!Objects.equals(om.getTimestamp(), nm.getTimestamp())) {
+                return false;
+            }
+            if (!Objects.equals(om.getDisplayText(), nm.getDisplayText())) {
+                return false;
+            }
+            if (om.isDeleted() != nm.isDeleted()
+                    || om.isForwarded() != nm.isForwarded()) {
+                return false;
+            }
+            if (!Objects.equals(om.getReactions(), nm.getReactions())) {
+                return false;
+            }
+            if (om instanceof PendingImageMessage && nm instanceof PendingImageMessage) {
+                PendingImageMessage op = (PendingImageMessage) om;
+                PendingImageMessage np = (PendingImageMessage) nm;
+                return op.getUploadProgress() == np.getUploadProgress()
+                        && op.isUploading() == np.isUploading()
+                        && op.isUploadFailed() == np.isUploadFailed();
+            }
+            return !(om instanceof PendingImageMessage) && !(nm instanceof PendingImageMessage);
+        }
 
-    @Override
-    public int getItemCount() {
-        return displayItems.size();
-    }
-
-    /** Keeps bubbles at roughly 80% of the viewport on every screen size. */
-    private int bubbleMaxWidthPx() {
-        DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-        int rowPaddingPx = Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, 16, metrics));
-        return Math.max(160, (int) (metrics.widthPixels * 0.8f) - rowPaddingPx);
-    }
-
-    private static void bindMeta(TextView view, String value) {
-        boolean hasValue = value != null && !value.isEmpty();
-        view.setVisibility(hasValue ? View.VISIBLE : View.GONE);
-        if (hasValue) {
-            view.setText(value);
+        @Nullable
+        @Override
+        public Object getChangePayload(@NonNull DisplayItem oldItem,
+                                       @NonNull DisplayItem newItem) {
+            if (oldItem.isHeader || newItem.isHeader) {
+                return null;
+            }
+            DisplayMessage om = oldItem.message;
+            DisplayMessage nm = newItem.message;
+            boolean text = !Objects.equals(om.getDisplayText(), nm.getDisplayText())
+                    || !Objects.equals(om.getTimestamp(), nm.getTimestamp());
+            boolean reaction = !Objects.equals(om.getReactions(), nm.getReactions());
+            boolean progress = false;
+            if (om instanceof PendingImageMessage && nm instanceof PendingImageMessage) {
+                PendingImageMessage op = (PendingImageMessage) om;
+                PendingImageMessage np = (PendingImageMessage) nm;
+                progress = op.getUploadProgress() != np.getUploadProgress()
+                        || op.isUploading() != np.isUploading()
+                        || op.isUploadFailed() != np.isUploadFailed();
+            }
+            int count = (text ? 1 : 0) + (reaction ? 1 : 0) + (progress ? 1 : 0);
+            if (count == 0) {
+                return null;
+            }
+            if (count == 1) {
+                if (reaction) return Change.REACTION;
+                if (progress) return Change.PROGRESS;
+                return Change.TEXT;
+            }
+            return Change.ALL;
         }
     }
 
-    private static final class DisplayItem {
-        final boolean isHeader;
-        final String label;
-        final DisplayMessage message;
-        final int messageIndex;
-
-        private DisplayItem(boolean isHeader, String label, DisplayMessage message, int messageIndex) {
-            this.isHeader = isHeader;
-            this.label = label;
-            this.message = message;
-            this.messageIndex = messageIndex;
-        }
-
-        static DisplayItem header(String label) {
-            return new DisplayItem(true, label, null, -1);
-        }
-
-        static DisplayItem message(DisplayMessage model, int messageIndex) {
-            return new DisplayItem(false, null, model, messageIndex);
-        }
-
-        static DisplayItem system(DisplayMessage model, int messageIndex) {
-            return new DisplayItem(false, null, model, messageIndex);
+    abstract static class MessageViewHolder extends RecyclerView.ViewHolder {
+        MessageViewHolder(View itemView) {
+            super(itemView);
         }
     }
 
-    static class ChatModelViewHolder extends RecyclerView.ViewHolder {
+    static class DateViewHolder extends MessageViewHolder {
+        final TextView dateText;
 
+        DateViewHolder(View itemView) {
+            super(itemView);
+            dateText = itemView.findViewById(R.id.chat_date_text);
+        }
+    }
+
+    static class SystemViewHolder extends MessageViewHolder {
+        final TextView systemText;
+
+        SystemViewHolder(View itemView) {
+            super(itemView);
+            systemText = itemView.findViewById(R.id.system_message_text);
+        }
+    }
+
+    static class ImageMessageViewHolder extends MessageViewHolder {
+        final ImageView image;
+        final ProgressBar progress;
+        final ImageButton cancel;
+        final TextView retry;
+
+        ImageMessageViewHolder(View itemView) {
+            super(itemView);
+            image = itemView.findViewById(R.id.right_chat_image);
+            progress = itemView.findViewById(R.id.right_image_progress);
+            cancel = itemView.findViewById(R.id.right_image_cancel);
+            retry = itemView.findViewById(R.id.right_image_retry);
+        }
+    }
+
+    static class PollViewHolder extends MessageViewHolder {
+        final LinearLayout card;
+        final TextView question;
+        final LinearLayout options;
+        final TextView voterCount;
+        final TextView votersButton;
+        final TextView time;
+
+        PollViewHolder(View itemView) {
+            super(itemView);
+            card = itemView.findViewById(R.id.poll_card);
+            question = itemView.findViewById(R.id.poll_question);
+            options = itemView.findViewById(R.id.poll_options);
+            voterCount = itemView.findViewById(R.id.poll_voter_count);
+            votersButton = itemView.findViewById(R.id.poll_voters_btn);
+            time = itemView.findViewById(R.id.poll_time);
+        }
+    }
+
+    static class EventViewHolder extends MessageViewHolder {
+        final LinearLayout card;
+        final TextView title;
+        final TextView when;
+        final TextView location;
+        final TextView note;
+        final TextView counts;
+        final TextView going;
+        final TextView maybe;
+        final TextView no;
+        final TextView calendar;
+        final TextView time;
+
+        EventViewHolder(View itemView) {
+            super(itemView);
+            card = itemView.findViewById(R.id.event_card);
+            title = itemView.findViewById(R.id.event_title);
+            when = itemView.findViewById(R.id.event_when);
+            location = itemView.findViewById(R.id.event_location);
+            note = itemView.findViewById(R.id.event_note);
+            counts = itemView.findViewById(R.id.event_counts);
+            going = itemView.findViewById(R.id.event_rsvp_going);
+            maybe = itemView.findViewById(R.id.event_rsvp_maybe);
+            no = itemView.findViewById(R.id.event_rsvp_no);
+            calendar = itemView.findViewById(R.id.event_calendar_btn);
+            time = itemView.findViewById(R.id.event_time);
+        }
+    }
+
+    static class ChatModelViewHolder extends MessageViewHolder {
         LinearLayout leftChatLayout;
         LinearLayout rightChatLayout;
         LinearLayout leftReplyCard;
@@ -844,6 +1030,10 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         TextView rightChatTextview;
         LinearLayout leftLinkCard;
         LinearLayout rightLinkCard;
+        TextView leftLinkSite;
+        TextView leftLinkTitle;
+        TextView rightLinkSite;
+        TextView rightLinkTitle;
         LinearLayout leftVoiceCard;
         LinearLayout rightVoiceCard;
         ImageButton leftVoicePlay;
@@ -854,19 +1044,15 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
         TextView rightVoiceTime;
         TextView leftVoiceSpeed;
         TextView rightVoiceSpeed;
-        TextView leftLinkSite;
-        TextView leftLinkTitle;
-        TextView rightLinkSite;
-        TextView rightLinkTitle;
-        TextView leftChatTime;
-        TextView rightChatTime;
         TextView leftChatReactions;
         TextView rightChatReactions;
+        TextView leftChatTime;
+        TextView rightChatTime;
         TextView leftChatEdited;
         TextView rightChatEdited;
         TextView rightChatStatus;
 
-        ChatModelViewHolder(@NonNull View itemView) {
+        ChatModelViewHolder(View itemView) {
             super(itemView);
             leftChatLayout = itemView.findViewById(R.id.left_chat_layout);
             rightChatLayout = itemView.findViewById(R.id.right_chat_layout);
@@ -897,128 +1083,13 @@ public class ChatRecyclerAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
             rightVoiceTime = itemView.findViewById(R.id.right_voice_time);
             leftVoiceSpeed = itemView.findViewById(R.id.left_voice_speed);
             rightVoiceSpeed = itemView.findViewById(R.id.right_voice_speed);
-            leftChatTime = itemView.findViewById(R.id.left_chat_time);
-            rightChatTime = itemView.findViewById(R.id.right_chat_time);
             leftChatReactions = itemView.findViewById(R.id.left_chat_reactions);
             rightChatReactions = itemView.findViewById(R.id.right_chat_reactions);
+            leftChatTime = itemView.findViewById(R.id.left_chat_time);
+            rightChatTime = itemView.findViewById(R.id.right_chat_time);
             leftChatEdited = itemView.findViewById(R.id.left_chat_edited);
             rightChatEdited = itemView.findViewById(R.id.right_chat_edited);
             rightChatStatus = itemView.findViewById(R.id.right_chat_status);
-        }
-    }
-
-    static class ImageMessageViewHolder extends RecyclerView.ViewHolder {
-        final LinearLayout leftImageLayout;
-        final LinearLayout rightImageLayout;
-        final LinearLayout leftReplyCard;
-        final LinearLayout rightReplyCard;
-        final TextView leftReplySender;
-        final TextView leftReplyPreview;
-        final TextView rightReplySender;
-        final TextView rightReplyPreview;
-        final ImageView leftImage;
-        final ImageView rightImage;
-        final TextView leftForwarded;
-        final TextView rightForwarded;
-        final TextView leftCaption;
-        final TextView rightCaption;
-        final TextView leftTime;
-        final TextView rightTime;
-        final TextView leftImageReactions;
-        final TextView rightImageReactions;
-        final ProgressBar rightProgress;
-        final ImageButton rightCancel;
-        final TextView rightRetry;
-
-        ImageMessageViewHolder(@NonNull View itemView) {
-            super(itemView);
-            leftImageLayout = itemView.findViewById(R.id.left_image_layout);
-            rightImageLayout = itemView.findViewById(R.id.right_image_layout);
-            leftReplyCard = itemView.findViewById(R.id.left_reply_card);
-            rightReplyCard = itemView.findViewById(R.id.right_reply_card);
-            leftReplySender = itemView.findViewById(R.id.left_reply_sender);
-            leftReplyPreview = itemView.findViewById(R.id.left_reply_preview);
-            rightReplySender = itemView.findViewById(R.id.right_reply_sender);
-            rightReplyPreview = itemView.findViewById(R.id.right_reply_preview);
-            leftImage = itemView.findViewById(R.id.left_chat_image);
-            rightImage = itemView.findViewById(R.id.right_chat_image);
-            leftForwarded = itemView.findViewById(R.id.left_image_forwarded);
-            rightForwarded = itemView.findViewById(R.id.right_image_forwarded);
-            leftCaption = itemView.findViewById(R.id.left_image_caption);
-            rightCaption = itemView.findViewById(R.id.right_image_caption);
-            leftTime = itemView.findViewById(R.id.left_image_time);
-            rightTime = itemView.findViewById(R.id.right_image_time);
-            leftImageReactions = itemView.findViewById(R.id.left_image_reactions);
-            rightImageReactions = itemView.findViewById(R.id.right_image_reactions);
-            rightProgress = itemView.findViewById(R.id.right_image_progress);
-            rightCancel = itemView.findViewById(R.id.right_image_cancel);
-            rightRetry = itemView.findViewById(R.id.right_image_retry);
-        }
-    }
-
-    static class PollViewHolder extends RecyclerView.ViewHolder {
-        final LinearLayout card;
-        final TextView question;
-        final LinearLayout options;
-        final TextView voterCount;
-        final TextView votersButton;
-        final TextView time;
-
-        PollViewHolder(@NonNull View itemView) {
-            super(itemView);
-            card = itemView.findViewById(R.id.poll_card);
-            question = itemView.findViewById(R.id.poll_question);
-            options = itemView.findViewById(R.id.poll_options);
-            voterCount = itemView.findViewById(R.id.poll_voter_count);
-            votersButton = itemView.findViewById(R.id.poll_voters_btn);
-            time = itemView.findViewById(R.id.poll_time);
-        }
-    }
-
-    static class EventViewHolder extends RecyclerView.ViewHolder {
-        final LinearLayout card;
-        final TextView title;
-        final TextView when;
-        final TextView location;
-        final TextView note;
-        final TextView counts;
-        final TextView going;
-        final TextView maybe;
-        final TextView no;
-        final TextView calendar;
-        final TextView time;
-
-        EventViewHolder(@NonNull View itemView) {
-            super(itemView);
-            card = itemView.findViewById(R.id.event_card);
-            title = itemView.findViewById(R.id.event_title);
-            when = itemView.findViewById(R.id.event_when);
-            location = itemView.findViewById(R.id.event_location);
-            note = itemView.findViewById(R.id.event_note);
-            counts = itemView.findViewById(R.id.event_counts);
-            going = itemView.findViewById(R.id.event_rsvp_going);
-            maybe = itemView.findViewById(R.id.event_rsvp_maybe);
-            no = itemView.findViewById(R.id.event_rsvp_no);
-            calendar = itemView.findViewById(R.id.event_calendar_btn);
-            time = itemView.findViewById(R.id.event_time);
-        }
-    }
-
-    static class DateViewHolder extends RecyclerView.ViewHolder {
-        final TextView dateText;
-
-        DateViewHolder(@NonNull View itemView) {
-            super(itemView);
-            dateText = itemView.findViewById(R.id.chat_date_text);
-        }
-    }
-
-    static class SystemViewHolder extends RecyclerView.ViewHolder {
-        final TextView systemText;
-
-        SystemViewHolder(@NonNull View itemView) {
-            super(itemView);
-            systemText = itemView.findViewById(R.id.system_message_text);
         }
     }
 }

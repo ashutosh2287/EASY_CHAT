@@ -20,14 +20,22 @@ public final class ReplyTo {
     private final String senderName;
     private final String preview;
     private final String type;
+    private final String thumbUrl;
 
     public ReplyTo(String messageId, String senderId, String senderName,
-                   String preview, String type) {
+                   String preview, String type, String thumbUrl) {
         this.messageId = messageId;
         this.senderId = senderId;
         this.senderName = senderName;
         this.preview = preview;
         this.type = type;
+        this.thumbUrl = thumbUrl;
+    }
+
+    /** Backward-compatible constructor without thumbnail URL. */
+    public ReplyTo(String messageId, String senderId, String senderName,
+                   String preview, String type) {
+        this(messageId, senderId, senderName, preview, type, null);
     }
 
     /** Null-safe parser; malformed or legacy payloads are ignored. */
@@ -41,6 +49,7 @@ public final class ReplyTo {
         String senderName = string(data.get("senderName"));
         String preview = string(data.get("preview"));
         String type = string(data.get("type"));
+        String thumbUrl = string(data.get("thumbUrl"));
         if (isMissing(messageId, MAX_ID_LENGTH) || isMissing(senderId, MAX_ID_LENGTH)
                 || isMissing(senderName, MAX_SENDER_NAME_LENGTH) || preview == null
                 || preview.length() > MAX_PREVIEW_LENGTH || !ALLOWED_TYPES.contains(type)) {
@@ -56,7 +65,14 @@ public final class ReplyTo {
         data.put("senderName", senderName);
         data.put("preview", preview);
         data.put("type", type);
+        if (thumbUrl != null) {
+            data.put("thumbUrl", thumbUrl);
+        }
         return data;
+    }
+
+    public String getThumbUrl() {
+        return thumbUrl;
     }
 
     public String getMessageId() {

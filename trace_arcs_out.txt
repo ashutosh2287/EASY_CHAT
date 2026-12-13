@@ -1,0 +1,4 @@
+contour 0: arcs=13 lines=0 path_len=491
+contour 1: arcs=7 lines=0 path_len=271
+arc-path IOU=0.8647 mark_px=512452 vec_px=456620
+saved traced_arc.svg + logo-comparison.png + logo_diff.png

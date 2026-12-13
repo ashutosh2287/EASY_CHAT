@@ -10,6 +10,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.chatterbox.easychat.ui.AvatarView;
@@ -35,7 +37,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /** Shared result rows for user search, chat start, and group member selection. */
-public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRecyclerAdapter.UserModelViewHolder> {
+public class SearchUserRecyclerAdapter
+        extends ListAdapter<UserModel, SearchUserRecyclerAdapter.UserModelViewHolder> {
 
     public interface SelectionListener {
         void onSelectionChanged(UserModel user, boolean selected);
@@ -48,7 +51,6 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
     private final Set<String> selectedIds = new HashSet<>();
     /** Users already in a group: visible in search but not selectable. */
     private final Set<String> disabledIds = new HashSet<>();
-    private final List<UserModel> users = new ArrayList<>();
     private UserModel currentUserModel;
 
     public SearchUserRecyclerAdapter(@NonNull List<UserModel> users, Context context) {
@@ -57,20 +59,19 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
 
     public SearchUserRecyclerAdapter(@NonNull List<UserModel> users, Context context,
                                      SelectionListener listener) {
+        super(new UserDiffCallback());
         this.context = context;
         this.selectionListener = listener;
         this.authRepository = new AuthRepository();
         this.userRepository = new UserRepository();
+        setHasStableIds(true);
         submitList(users);
         fetchCurrentUser();
     }
 
-    public void submitList(List<UserModel> next) {
-        users.clear();
-        if (next != null) {
-            users.addAll(next);
-        }
-        notifyDataSetChanged();
+    /** Replaces the current result list with a diffed submission. */
+    public void submitUsers(List<UserModel> next) {
+        submitList(next == null ? new ArrayList<>() : next);
     }
 
     /** Keeps the row checkmarks in sync when a chip is removed from the selection. */
@@ -79,7 +80,7 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
         if (ids != null) {
             selectedIds.addAll(ids);
         }
-        notifyDataSetChanged();
+        rebindSelected();
     }
 
     /** Blocks re-adding current members when the rows are used in group info. */
@@ -88,7 +89,20 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
         if (ids != null) {
             disabledIds.addAll(ids);
         }
-        notifyDataSetChanged();
+        rebindSelected();
+    }
+
+    private void rebindSelected() {
+        List<UserModel> current = getCurrentList();
+        if (current == null) {
+            return;
+        }
+        for (int i = 0; i < current.size(); i++) {
+            String id = current.get(i).getUserId();
+            if (id != null && (selectedIds.contains(id) || disabledIds.contains(id))) {
+                notifyItemChanged(i);
+            }
+        }
     }
 
     private void fetchCurrentUser() {
@@ -107,7 +121,13 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
 
     @Override
     public void onBindViewHolder(@NonNull UserModelViewHolder holder, int position) {
-        UserModel model = users.get(position);
+        onBindViewHolder(holder, position, List.of());
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull UserModelViewHolder holder, int position,
+                                 @NonNull List<Object> payloads) {
+        UserModel model = getItem(position);
         String username = model.getUsername();
         String currentUserId = authRepository.currentUserId();
         if (currentUserId != null && Objects.equals(currentUserId, model.getUserId())) {
@@ -115,7 +135,6 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
         }
 
         holder.usernameText.setText(username);
-
         holder.profilePic.setUser(model.getUserId(), model.getUsername());
 
         boolean isSelected = selectionListener != null
@@ -204,13 +223,19 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
     @NonNull
     @Override
     public UserModelViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(context).inflate(R.layout.search_user_recycler_row, parent, false);
+        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.search_user_recycler_row, parent, false);
         return new UserModelViewHolder(view);
     }
 
     @Override
     public int getItemCount() {
-        return users.size();
+        return super.getItemCount();
+    }
+
+    @Override
+    public long getItemId(int position) {
+        String id = getItem(position).getUserId();
+        return id == null ? position : id.hashCode();
     }
 
     static class UserModelViewHolder extends RecyclerView.ViewHolder {
@@ -223,6 +248,23 @@ public class SearchUserRecyclerAdapter extends RecyclerView.Adapter<SearchUserRe
             usernameText = itemView.findViewById(R.id.user_name_text);
             profilePic = itemView.findViewById(R.id.profile_pic_image_view);
             selectionCheck = itemView.findViewById(R.id.member_selected_check);
+        }
+    }
+
+    /** Diffs users by userId; content = username/profilePic. */
+    private static final class UserDiffCallback extends DiffUtil.ItemCallback<UserModel> {
+
+        @Override
+        public boolean areItemsTheSame(@NonNull UserModel oldItem, @NonNull UserModel newItem) {
+            String oldId = oldItem.getUserId();
+            String newId = newItem.getUserId();
+            return oldId != null && oldId.equals(newId);
+        }
+
+        @Override
+        public boolean areContentsTheSame(@NonNull UserModel oldItem, @NonNull UserModel newItem) {
+            return Objects.equals(oldItem.getUsername(), newItem.getUsername())
+                    && Objects.equals(oldItem.getProfilePic(), newItem.getProfilePic());
         }
     }
 }

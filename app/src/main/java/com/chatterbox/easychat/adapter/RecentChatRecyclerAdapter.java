@@ -22,6 +22,8 @@ import com.chatterbox.easychat.repository.UserRepository;
 import com.chatterbox.easychat.utils.AndroidUtil;
 import com.chatterbox.easychat.ui.AvatarView;
 import com.chatterbox.easychat.utils.FirebaseUtil;
+import com.chatterbox.easychat.utils.Motion;
+import com.chatterbox.easychat.utils.MotionTokens;
 import com.chatterbox.easychat.utils.TimeFormatUtils;
 import com.chatterbox.easychat.utils.UnreadCounts;
 import com.firebase.ui.firestore.FirestoreRecyclerAdapter;
@@ -163,7 +165,16 @@ public class RecentChatRecyclerAdapter extends FirestoreRecyclerAdapter<Chatroom
             intent.putExtra("imgUrl", profilePicUrl);
             intent.putExtra("uid", otherUserModel.getUserId());
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+            if (profilePicUrl != null && !profilePicUrl.isEmpty() && Motion.enabled(context)
+                    && context instanceof android.app.Activity) {
+                holder.profilePic.setSharedElementTransitionName("profilePic");
+                android.app.ActivityOptions options = android.app.ActivityOptions
+                        .makeSceneTransitionAnimation((android.app.Activity) context,
+                                holder.profilePic.sharedElementView(), "profilePic");
+                context.startActivity(intent, options.toBundle());
+            } else {
+                context.startActivity(intent);
+            }
         });
 
         holder.itemView.setOnClickListener(v -> {

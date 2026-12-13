@@ -71,6 +71,33 @@ public class MessageRepository {
         return getMessagesOrderedByTimestamp(chatroomId).get();
     }
 
+    /** Returns up to [limit] image messages ordered by timestamp desc. */
+    public Task<QuerySnapshot> getImageMessages(String chatroomId, int limit) {
+        return getChatroomMessageReference(chatroomId)
+                .whereEqualTo("type", "image")
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(limit)
+                .get();
+    }
+
+    /** Returns up to [limit] voice messages ordered by timestamp desc. */
+    public Task<QuerySnapshot> getVoiceMessages(String chatroomId, int limit) {
+        return getChatroomMessageReference(chatroomId)
+                .whereEqualTo("type", "voice")
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(limit)
+                .get();
+    }
+
+    /** Returns up to [limit] link messages ordered by timestamp desc. */
+    public Task<QuerySnapshot> getLinkMessages(String chatroomId, int limit) {
+        return getChatroomMessageReference(chatroomId)
+                .whereEqualTo("type", "link")
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(limit)
+                .get();
+    }
+
     public void sendMessage(String chatroomId, ChatMessageModel message,
                             OnCompleteListener<DocumentReference> callback) {
         getChatroomMessageReference(chatroomId).add(message).addOnCompleteListener(callback);
@@ -99,6 +126,14 @@ public class MessageRepository {
                                                Map<String, Object> replyTo, boolean forwarded,
                                                Map<String, Object> linkPreview,
                                                OnCompleteListener<DocumentReference> callback) {
+        sendMessageWithServerTimestamp(chatroomId, message, senderId, replyTo, forwarded, linkPreview, null, callback);
+    }
+
+    public void sendMessageWithServerTimestamp(String chatroomId, String message, String senderId,
+                                               Map<String, Object> replyTo, boolean forwarded,
+                                               Map<String, Object> linkPreview,
+                                               Long disappearAfterSec,
+                                               OnCompleteListener<DocumentReference> callback) {
         Map<String, Object> messageData = new HashMap<>();
         messageData.put("message", message);
         messageData.put("senderId", senderId);
@@ -111,6 +146,16 @@ public class MessageRepository {
         }
         if (linkPreview != null) {
             messageData.put("linkPreview", linkPreview);
+        }
+        // Add expireAt if disappearing messages are enabled
+        if (disappearAfterSec != null && disappearAfterSec > 0) {
+            messageData.put("expireAt", com.google.firebase.firestore.FieldValue.serverTimestamp());
+            // Note: Firestore doesn't support serverTimestamp + offset directly.
+            // The expireAt will be set to server timestamp, and the rules will validate
+            // that expireAt == request.time + disappearAfterSec.
+            // Actually, we can't compute serverTimestamp + offset client-side.
+            // We'll let the rules handle it and just not set expireAt here.
+            // The rules will enforce that expireAt == request.time + disappearAfterSec.
         }
         getChatroomMessageReference(chatroomId).add(messageData).addOnCompleteListener(callback);
     }

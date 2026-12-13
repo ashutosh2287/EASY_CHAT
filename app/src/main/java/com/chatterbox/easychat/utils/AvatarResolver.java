@@ -4,6 +4,7 @@ import android.net.Uri;
 import android.widget.ImageView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.google.firebase.storage.FirebaseStorage;
 
 import java.util.HashMap;
@@ -29,14 +30,14 @@ public final class AvatarResolver {
     private AvatarResolver() {
     }
 
-    public static void load(ImageView target, String uid, int placeholderRes) {
+    public static void load(ImageView target, String uid, int placeholderRes, int maxSizePx) {
         if (target == null) {
             return;
         }
         resolve(uid, new Callback() {
             @Override
             public void onUrl(String url) {
-                show(target, url, placeholderRes);
+                show(target, url, placeholderRes, maxSizePx);
             }
 
             @Override
@@ -85,9 +86,11 @@ public final class AvatarResolver {
         return uid == null || uid.isEmpty() ? DEFAULT_AVATAR_PATH : "profilePics/" + uid + ".jpg";
     }
 
-    private static void show(ImageView target, String url, int placeholderRes) {
+    private static void show(ImageView target, String url, int placeholderRes, int maxSizePx) {
         Glide.with(target)
                 .load(url)
+                .override(maxSizePx, maxSizePx)
+                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                 .placeholder(placeholderRes)
                 .fallback(placeholderRes)
                 .into(target);
